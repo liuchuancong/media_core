@@ -2,8 +2,8 @@
 ///
 /// One capability over flutter_media_session: a media notification with
 /// controls on Android, the lock screen and Control Center on iOS and macOS,
-/// SMTC on Windows and the Media Session API on the web — plus audio focus
-/// interruptions. It
+/// SMTC on Windows, MPRIS on Linux and the Media Session API on the web —
+/// plus audio focus interruptions. It
 /// works for **any** player the kernel owns, video included; that is the reason
 /// it is a package of its own rather than part of the music module.
 ///
@@ -42,8 +42,7 @@
 /// - Windows (unpackaged): an AppUserModelID, so SMTC names the app.
 ///
 /// The Android service, its permissions and the API 33+ notification prompt
-/// come with flutter_media_session. Linux has no surface yet: enabling there
-/// throws [UnsupportedError].
+/// come with flutter_media_session.
 library;
 
 

@@ -19,8 +19,9 @@ dependencies:
     sdk: flutter
 
   # The platform media surfaces and audio focus: Media3 on Android, Now
-  # Playing on iOS/macOS, SMTC on Windows, the Media Session API on the web.
-  flutter_media_session: ^3.1.0-pre.4
+  # Playing on iOS/macOS, SMTC on Windows, MPRIS on Linux, the Media Session
+  # API on the web.
+  flutter_media_session: ^3.2.1
 
 
   # The player whose state is published and whose transport is driven.

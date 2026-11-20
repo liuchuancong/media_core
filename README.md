@@ -110,7 +110,7 @@ adapter 报错后，唯一决策点 `RecoveryLadder` 按梯级推进，每一步
 | 包                              | 能力         | 一句话                                                                                                                         |
 | ------------------------------- | ------------ | ------------------------------------------------------------------------------------------------------------------------------ |
 | `media_core_ui`               | 播放器 UI    | **六套设计语言**（material / cupertino / fluent / macos / yaru / neumorphic）共用一层控制逻辑；含双指/双击缩放与截图按钮 |
-| `media_core_mediasession`     | 系统媒体面   | 通知 / 锁屏 / SMTC + 音频焦点；**进程内一次 `enable()`，之后所有播放器自动挂载**（Linux 待 `flutter_media_session` 的 MPRIS） |
+| `media_core_mediasession`     | 系统媒体面   | 通知 / 锁屏 / SMTC / MPRIS + 音频焦点；**进程内一次 `enable()`，之后所有播放器自动挂载** |
 | `media_core_native`           | 平台能力探针 | 编解码硬解与分辨率上限、内存/核数、系统特性，以及**后台保活**（前台服务/唤醒锁/keep-alive）；五平台实现，答案随每个 session 与适配器下发 |
 | `media_core_live`             | 直播         | 线路/引擎扫描、卡顿看门狗、宿主节奏的即时 retry（跑在单槽任务队列上）                                                                      |
 | `media_core_feed`             | 抖音式上下滑 | 共用一个播放器换源、滑动吸附、下一项预载                                                                                       |

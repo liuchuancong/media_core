@@ -114,4 +114,4 @@ final handle = await kernel.create(source: source, config: const PlayerConfig(au
 | Windows | SMTC（系统媒体传输控件、音量浮层） |
 | macOS | 控制中心 Now Playing、媒体键 |
 | Web | Media Session API |
-| Linux | 暂不支持（`flutter_media_session` 计划中的 MPRIS），`initialize()` 抛 `UnsupportedError` |
+| Linux | MPRIS（D-Bus，GNOME / KDE 等桌面与 `playerctl` 的媒体控件、媒体键） |

@@ -68,9 +68,9 @@ final class MediaSessionBootstrap {
   /// [driver] exists for a host that configured its own — it still owns
   /// initializing it — and for tests, which have no platform session.
   ///
-  /// Throws when the platform refuses to initialize (Linux, which
-  /// flutter_media_session does not implement yet, for instance). A host that wants the app to
-  /// boot regardless should catch and log, which is what the example app does.
+  /// Throws when the platform refuses to initialize (a session bus that
+  /// cannot be reached, for instance). A host that wants the app to boot
+  /// regardless should catch and log, which is what the example app does.
   static Future<MediaSessionDriver> enable({
     MediaSessionConfig config = const MediaSessionConfig(),
     MediaSessionDriver? driver,

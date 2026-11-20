@@ -199,7 +199,7 @@ final class _MediaSessionDemoPageState extends State<MediaSessionDemoPage> {
     final driver = MediaSessionBootstrap.current;
 
     return DemoPageScaffold(
-      title: '系统媒体面：自动挂载的通知 / 锁屏 / SMTC',
+      title: '系统媒体面：自动挂载的通知 / 锁屏 / SMTC / MPRIS',
       subtitle:
           'main() 里一行 enable()，之后每个播放器都自动接上系统媒体面：视频、音乐、feed 都一样。播一会儿，再看设备的通知栏（Windows 的音量浮层、GNOME 的媒体部件也行）——按上面的按钮，下面的日志会出现对应的状态变化。'
           ' · One enable() at app start, every player after that publishes itself. Play, then press the '

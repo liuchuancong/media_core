@@ -124,7 +124,7 @@ backoff and candidate strategy come from `PlayerConfig` / `KernelOptions` / `Rec
 | Package                        | Capability          | One-liner                                                                                                                      |
 | ------------------------------ | ------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
 | `media_core_ui`               | Player UI           | **Six design languages** (material / cupertino / fluent / macos / yaru / neumorphic) over one controls layer; pinch/double-tap zoom and screenshots |
-| `media_core_mediasession`     | System media surface | Notifications / lock screen / SMTC + audio focus; **one `enable()` per process, every player mounts automatically** (Linux pending `flutter_media_session` MPRIS) |
+| `media_core_mediasession`     | System media surface | Notifications / lock screen / SMTC / MPRIS + audio focus; **one `enable()` per process, every player mounts automatically** |
 | `media_core_native`           | Platform probes     | Codec hardware-decode and resolution caps, memory/cores, system features, and **background keep-alive** (foreground services / wake locks / keep-alive); five platform implementations, answers delivered per session and adapter |
 | `media_core_live`             | Live streaming      | Line/engine sweeps, stall watchdogs, host-paced instant retry (on a single-slot task queue)                                     |
 | `media_core_feed`             | Vertical video feed | One shared player re-sourced per swipe, snap scrolling, next-item preload                                                       |

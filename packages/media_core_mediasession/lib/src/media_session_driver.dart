@@ -71,7 +71,7 @@ abstract interface class MediaSessionRemoteTarget {
 ///
 /// flutter_media_session merges its own Android service and permissions and
 /// asks for the notification permission on activation; the host still owns
-/// the iOS `audio` background mode. Linux has no surface yet.
+/// the iOS `audio` background mode.
 base class MediaSessionDriver implements KernelAudioDriver, MediaBackgroundSession {
   /// Creates the driver.
   MediaSessionDriver({
@@ -177,10 +177,8 @@ base class MediaSessionDriver implements KernelAudioDriver, MediaBackgroundSessi
   /// - Android: Media3 notification and lock screen controls
   /// - iOS/macOS: lock screen, Control Center, Now Playing
   /// - Windows: SMTC (System Media Transport Controls)
+  /// - Linux: MPRIS over D-Bus (GNOME, KDE Plasma, playerctl, ...)
   /// - Web: the Media Session API
-  ///
-  /// Linux has no implementation and throws [UnsupportedError]; a host that
-  /// wants the app to boot regardless catches it.
   Future<void> initialize() async {
     if (_initialized || _disposed) {
       return;
@@ -739,7 +737,7 @@ base class MediaSessionDriver implements KernelAudioDriver, MediaBackgroundSessi
     }
 
     return switch (defaultTargetPlatform) {
-      TargetPlatform.android || TargetPlatform.iOS || TargetPlatform.macOS || TargetPlatform.windows => true,
+      TargetPlatform.android || TargetPlatform.iOS || TargetPlatform.macOS || TargetPlatform.windows || TargetPlatform.linux => true,
       _ => false,
     };
   }

@@ -4,6 +4,7 @@
 
 list(APPEND FLUTTER_PLUGIN_LIST
   ffmpeg_kit_extended_flutter
+  flutter_media_session
   media_core_audio
   media_core_native
   media_kit_video
