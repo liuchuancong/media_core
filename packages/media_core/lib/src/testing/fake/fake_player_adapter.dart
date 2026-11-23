@@ -143,6 +143,12 @@ final class FakePlayerAdapter implements PlayerAdapter {
   Future<void> open(PlayerSource source) async {
     calls.add('open');
     behavior.maybeFail('open');
+    final uri = source.uri.toString();
+    for (final needle in behavior.failOpenContaining) {
+      if (uri.contains(needle)) {
+        throw StateError('FakePlayerAdapter open refused for $uri');
+      }
+    }
     openedSources.add(source);
     _currentSource = source;
     _mirror = _mirror.copyWith(
@@ -537,6 +543,7 @@ final class FakePlayerAdapterBehavior {
   /// Creates behavior.
   const FakePlayerAdapterBehavior({
     this.failOn = const {},
+    this.failOpenContaining = const {},
     this.capabilities = defaultCapabilities,
     this.metrics = const PlayerAdapterMetrics(),
     this.openDuration = const Duration(minutes: 3),
@@ -593,6 +600,12 @@ final class FakePlayerAdapterBehavior {
   /// Example: `{'open', 'play'}`
   final Set<String> failOn;
 
+  /// Uri substrings whose [FakePlayerAdapter.open] throws, for tests that
+  /// need one source to fail while another succeeds — a quality switch's
+  /// rollback is the case: the new candidate refuses, the previous one
+  /// must still open.
+  final Set<String> failOpenContaining;
+
   /// Capabilities reported by the adapter.
   final PlayerAdapterCapabilities capabilities;
 
@@ -648,6 +661,7 @@ final class FakePlayerAdapterBehavior {
   FakePlayerAdapterBehavior failingOn(Set<String> methods, {Object? error}) {
     return FakePlayerAdapterBehavior(
       failOn: methods,
+      failOpenContaining: failOpenContaining,
       capabilities: capabilities,
       metrics: metrics,
       openDuration: openDuration,

@@ -14,7 +14,10 @@ final class TestScenarios {
 
   /// Opens [source], plays, pauses and stops.
   ///
-  /// Verifies the event order and adapter state transitions.
+  /// Verifies the adapter emitted each of the four key events (opened,
+  /// playing, paused, stopped). Presence is checked rather than strict
+  /// order so engines that legitimately interleave buffering or position
+  /// events between them still qualify; no state transition is asserted.
   static Future<List<PlayerAdapterEvent>> playPauseStop(
     PlayerAdapter adapter, {
     PlayerSource Function()? source,
@@ -27,6 +30,16 @@ final class TestScenarios {
     await adapter.play();
     await adapter.pause();
     await adapter.stop();
+
+    // Broadcast deliveries trail the awaited calls by a microtask hop, so
+    // cancelling right after the last command can drop the trailing events
+    // and fail a compliant adapter. Drain on real timer hops until the
+    // book has gone quiet instead.
+    var previous = -1;
+    for (var i = 0; i < 10 && events.length != previous; i++) {
+      previous = events.length;
+      await Future<void>.delayed(const Duration(milliseconds: 1));
+    }
 
     await subscription.cancel();
 
@@ -84,6 +97,14 @@ final class TestScenarios {
       adapter
         ..updatePosition(const Duration(minutes: 3))
         ..emitCompleted();
+    }
+
+    // Same drain as playPauseStop: the trailing completes/position emits
+    // ride one microtask hop behind the awaits above.
+    var previous = -1;
+    for (var i = 0; i < 10 && events.length != previous; i++) {
+      previous = events.length;
+      await Future<void>.delayed(const Duration(milliseconds: 1));
     }
 
     await subscription.cancel();

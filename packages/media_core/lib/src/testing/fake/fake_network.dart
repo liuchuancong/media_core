@@ -43,6 +43,11 @@ final class FakeNetworkMonitor implements NetworkMonitor {
 
   @override
   Future<void> start() async {
+    // A disposed monitor must not re-arm: reporting started=true over a
+    // stream set that dispose already closed would be a lie.
+    if (_disposed) {
+      return;
+    }
     _started = true;
   }
 
@@ -64,22 +69,37 @@ final class FakeNetworkMonitor implements NetworkMonitor {
   }
 
   /// Pushes a new network state to subscribers.
+  ///
+  /// Safe after [dispose]: the recorded snapshot still updates, but the
+  /// closed streams swallow the push instead of throwing — the same guard
+  /// shape FakePlayerAdapter._emit uses, so a late push during teardown
+  /// cannot crash the test.
   void updateState(NetworkState state) {
     _state = state;
-    _stateController.add(state);
-    _conditionController.add(state.toCondition());
+    if (!_stateController.isClosed) {
+      _stateController.add(state);
+      _conditionController.add(state.toCondition());
+    }
   }
 
-  /// Pushes new metrics to subscribers.
+  /// Pushes new metrics to subscribers. Safe after [dispose].
   void updateMetrics(NetworkMetrics metrics) {
     _metrics = metrics;
-    _metricsController.add(metrics);
+    if (!_metricsController.isClosed) {
+      _metricsController.add(metrics);
+    }
   }
 }
 
 extension on NetworkState {
   /// Derives a condition snapshot from the state.
   NetworkCondition toCondition() {
-    return NetworkCondition.of(connected: connected, type: type, quality: quality, metered: metered, expensive: expensive);
+    return NetworkCondition.of(
+      connected: connected,
+      type: type,
+      quality: quality,
+      metered: metered,
+      expensive: expensive,
+    );
   }
 }

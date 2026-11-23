@@ -32,6 +32,9 @@ final class FakeClock {
   }
 
   /// Advances fake time to an absolute [time].
+  ///
+  /// Forward-only: a [time] at or before the current one is ignored, so a
+  /// stale rewind in a test cannot silently move event stamps backwards.
   void advanceTo(DateTime time) {
     if (time.isAfter(_now)) {
       _now = time;
