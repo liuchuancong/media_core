@@ -408,6 +408,26 @@ final class _MusicDemoPageState extends State<MusicDemoPage> {
               unawaited(_desktopLyrics.setStyle(_style));
             },
           ),
+          const SizedBox(height: 8),
+          Row(
+            children: <Widget>[
+              Switch(
+                value: _style.unsungColor != null,
+                onChanged: (value) {
+                  // Two-tone: the unsung half of the line draws in its own
+                  // hue instead of a faded copy of the text colour. Neutral
+                  // silver, so it sits quietly next to any text colour.
+                  setState(() {
+                    _style = _style.copyWith(
+                      unsungColor: value ? 0x99D9D9D9 : null,
+                    );
+                  });
+                  unawaited(_desktopLyrics.setStyle(_style));
+                },
+              ),
+              const Expanded(child: Text('双色歌词 / two-tone lyrics')),
+            ],
+          ),
         ],
       ),
     );
