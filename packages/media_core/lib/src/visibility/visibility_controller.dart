@@ -69,14 +69,29 @@ final class VisibilityController {
   }
 
   /// Records whether the player is inside the viewport.
+  ///
+  /// Like [update], a repeat call carrying the value it already holds
+  /// publishes nothing: the snapshot, the event and the observers describe
+  /// changes, not ticks.
   void setViewport({required bool value}) {
+    if (_state.inViewport == value) {
+      return;
+    }
+
     _state = _state.rebuild((builder) => builder..inViewport = value);
 
     _publish(VisibilityEventType.changed);
   }
 
   /// Records whether the player is covered by other content.
+  ///
+  /// Repeat calls carrying the current value stay silent, for the same
+  /// reason as [setViewport].
   void setOccluded({required bool value}) {
+    if (_state.occluded == value) {
+      return;
+    }
+
     _state = _state.rebuild((builder) => builder..occluded = value);
 
     _publish(VisibilityEventType.changed);
