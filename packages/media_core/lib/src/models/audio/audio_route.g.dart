@@ -18,8 +18,7 @@ class _$AudioRoute extends AudioRoute {
   @override
   final bool isAvailable;
 
-  factory _$AudioRoute([void Function(AudioRouteBuilder)? updates]) =>
-      (AudioRouteBuilder()..update(updates))._build();
+  factory _$AudioRoute([void Function(AudioRouteBuilder)? updates]) => (AudioRouteBuilder()..update(updates))._build();
 
   _$AudioRoute._({
     required this.id,
@@ -29,8 +28,7 @@ class _$AudioRoute extends AudioRoute {
     required this.isAvailable,
   }) : super._();
   @override
-  AudioRoute rebuild(void Function(AudioRouteBuilder) updates) =>
-      (toBuilder()..update(updates)).build();
+  AudioRoute rebuild(void Function(AudioRouteBuilder) updates) => (toBuilder()..update(updates)).build();
 
   @override
   AudioRouteBuilder toBuilder() => AudioRouteBuilder()..replace(this);
@@ -128,26 +126,10 @@ class AudioRouteBuilder implements Builder<AudioRoute, AudioRouteBuilder> {
         _$v ??
         _$AudioRoute._(
           id: BuiltValueNullFieldError.checkNotNull(id, r'AudioRoute', 'id'),
-          name: BuiltValueNullFieldError.checkNotNull(
-            name,
-            r'AudioRoute',
-            'name',
-          ),
-          kind: BuiltValueNullFieldError.checkNotNull(
-            kind,
-            r'AudioRoute',
-            'kind',
-          ),
-          isDefault: BuiltValueNullFieldError.checkNotNull(
-            isDefault,
-            r'AudioRoute',
-            'isDefault',
-          ),
-          isAvailable: BuiltValueNullFieldError.checkNotNull(
-            isAvailable,
-            r'AudioRoute',
-            'isAvailable',
-          ),
+          name: BuiltValueNullFieldError.checkNotNull(name, r'AudioRoute', 'name'),
+          kind: BuiltValueNullFieldError.checkNotNull(kind, r'AudioRoute', 'kind'),
+          isDefault: BuiltValueNullFieldError.checkNotNull(isDefault, r'AudioRoute', 'isDefault'),
+          isAvailable: BuiltValueNullFieldError.checkNotNull(isAvailable, r'AudioRoute', 'isAvailable'),
         );
     replace(_$result);
     return _$result;

@@ -77,11 +77,7 @@ final class GlobalAudioCoordinator {
     } catch (error) {
       // The channel is not left silent: the previous owner is re-granted, so
       // a failed claim restores what was interrupted rather than muting it.
-      MediaCoreLog.warning(
-        LogCategory.player,
-        'audio focus claim failed, previous owner restored',
-        error: error,
-      );
+      MediaCoreLog.warning(LogCategory.player, 'audio focus claim failed, previous owner restored', error: error);
       final previous = _coordinators.contains(_owner) ? _owner : null;
       _owner = null;
       _ownerSubject.add(null);
@@ -112,6 +108,10 @@ final class GlobalAudioCoordinator {
     final owner = _owner;
     _owner = null;
     _coordinators.clear();
+    // The field and the stream must agree at close: unregister and
+    // releaseOwnership both publish null, so a reader of `owner.value`
+    // after disposal must not still see the abandoned holder named.
+    _ownerSubject.add(null);
     unawaited(_ownerSubject.close());
 
     if (owner != null) {

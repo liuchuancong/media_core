@@ -12,26 +12,20 @@ class _$AudioSessionState extends AudioSessionState {
   @override
   final int generation;
 
-  factory _$AudioSessionState([
-    void Function(AudioSessionStateBuilder)? updates,
-  ]) => (AudioSessionStateBuilder()..update(updates))._build();
+  factory _$AudioSessionState([void Function(AudioSessionStateBuilder)? updates]) =>
+      (AudioSessionStateBuilder()..update(updates))._build();
 
-  _$AudioSessionState._({required this.status, required this.generation})
-    : super._();
+  _$AudioSessionState._({required this.status, required this.generation}) : super._();
   @override
-  AudioSessionState rebuild(void Function(AudioSessionStateBuilder) updates) =>
-      (toBuilder()..update(updates)).build();
+  AudioSessionState rebuild(void Function(AudioSessionStateBuilder) updates) => (toBuilder()..update(updates)).build();
 
   @override
-  AudioSessionStateBuilder toBuilder() =>
-      AudioSessionStateBuilder()..replace(this);
+  AudioSessionStateBuilder toBuilder() => AudioSessionStateBuilder()..replace(this);
 
   @override
   bool operator ==(Object other) {
     if (identical(other, this)) return true;
-    return other is AudioSessionState &&
-        status == other.status &&
-        generation == other.generation;
+    return other is AudioSessionState && status == other.status && generation == other.generation;
   }
 
   @override
@@ -52,8 +46,7 @@ class _$AudioSessionState extends AudioSessionState {
   }
 }
 
-class AudioSessionStateBuilder
-    implements Builder<AudioSessionState, AudioSessionStateBuilder> {
+class AudioSessionStateBuilder implements Builder<AudioSessionState, AudioSessionStateBuilder> {
   _$AudioSessionState? _$v;
 
   AudioSessionStatus? _status;
@@ -95,16 +88,8 @@ class AudioSessionStateBuilder
     final _$result =
         _$v ??
         _$AudioSessionState._(
-          status: BuiltValueNullFieldError.checkNotNull(
-            status,
-            r'AudioSessionState',
-            'status',
-          ),
-          generation: BuiltValueNullFieldError.checkNotNull(
-            generation,
-            r'AudioSessionState',
-            'generation',
-          ),
+          status: BuiltValueNullFieldError.checkNotNull(status, r'AudioSessionState', 'status'),
+          generation: BuiltValueNullFieldError.checkNotNull(generation, r'AudioSessionState', 'generation'),
         );
     replace(_$result);
     return _$result;

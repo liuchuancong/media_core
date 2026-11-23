@@ -14,7 +14,11 @@ abstract class AudioSessionState implements Built<AudioSessionState, AudioSessio
 
   /// Creates an audio-session state.
   factory AudioSessionState.of({AudioSessionStatus status = AudioSessionStatus.inactive, int generation = 0}) {
-    return AudioSessionState((builder) => builder..status = status..generation = generation);
+    return AudioSessionState(
+      (builder) => builder
+        ..status = status
+        ..generation = generation,
+    );
   }
 
   /// Creates the initial inactive state.

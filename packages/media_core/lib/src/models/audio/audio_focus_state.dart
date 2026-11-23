@@ -14,7 +14,11 @@ abstract class AudioFocusState implements Built<AudioFocusState, AudioFocusState
 
   /// Creates an audio-focus state.
   factory AudioFocusState.of({AudioFocusStatus status = AudioFocusStatus.idle, int generation = 0}) {
-    return AudioFocusState((builder) => builder..status = status..generation = generation);
+    return AudioFocusState(
+      (builder) => builder
+        ..status = status
+        ..generation = generation,
+    );
   }
 
   /// Creates an idle state.

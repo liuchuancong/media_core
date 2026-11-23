@@ -15,11 +15,9 @@ class _$AudioFocusState extends AudioFocusState {
   factory _$AudioFocusState([void Function(AudioFocusStateBuilder)? updates]) =>
       (AudioFocusStateBuilder()..update(updates))._build();
 
-  _$AudioFocusState._({required this.status, required this.generation})
-    : super._();
+  _$AudioFocusState._({required this.status, required this.generation}) : super._();
   @override
-  AudioFocusState rebuild(void Function(AudioFocusStateBuilder) updates) =>
-      (toBuilder()..update(updates)).build();
+  AudioFocusState rebuild(void Function(AudioFocusStateBuilder) updates) => (toBuilder()..update(updates)).build();
 
   @override
   AudioFocusStateBuilder toBuilder() => AudioFocusStateBuilder()..replace(this);
@@ -27,9 +25,7 @@ class _$AudioFocusState extends AudioFocusState {
   @override
   bool operator ==(Object other) {
     if (identical(other, this)) return true;
-    return other is AudioFocusState &&
-        status == other.status &&
-        generation == other.generation;
+    return other is AudioFocusState && status == other.status && generation == other.generation;
   }
 
   @override
@@ -50,8 +46,7 @@ class _$AudioFocusState extends AudioFocusState {
   }
 }
 
-class AudioFocusStateBuilder
-    implements Builder<AudioFocusState, AudioFocusStateBuilder> {
+class AudioFocusStateBuilder implements Builder<AudioFocusState, AudioFocusStateBuilder> {
   _$AudioFocusState? _$v;
 
   AudioFocusStatus? _status;
@@ -93,16 +88,8 @@ class AudioFocusStateBuilder
     final _$result =
         _$v ??
         _$AudioFocusState._(
-          status: BuiltValueNullFieldError.checkNotNull(
-            status,
-            r'AudioFocusState',
-            'status',
-          ),
-          generation: BuiltValueNullFieldError.checkNotNull(
-            generation,
-            r'AudioFocusState',
-            'generation',
-          ),
+          status: BuiltValueNullFieldError.checkNotNull(status, r'AudioFocusState', 'status'),
+          generation: BuiltValueNullFieldError.checkNotNull(generation, r'AudioFocusState', 'generation'),
         );
     replace(_$result);
     return _$result;

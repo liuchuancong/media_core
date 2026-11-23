@@ -123,10 +123,16 @@ final class AudioCoordinator {
 
   /// Requests audio focus while preserving an already active session.
   ///
-  /// If the session is inactive, the complete [activate] lifecycle is used.
+  /// If the session is inactive, the complete [activate] lifecycle is used —
+  /// including its rollback: a session this call bootstrapped comes back
+  /// down when the focus request fails, so the coordinator never reports an
+  /// active session nobody holds focus for. A session that was already
+  /// active before this call is left standing.
   Future<void> requestFocus() {
     return _enqueue(() async {
       _ensureNotDisposed();
+
+      final activatedSession = !_sessionActive;
 
       if (!_sessionActive) {
         await _activateSession();
@@ -147,6 +153,14 @@ final class AudioCoordinator {
         _focusStateSubject.add(AudioFocusState.focused(generation: generation));
       } catch (error) {
         _focusStateSubject.add(AudioFocusState.error(generation: generation));
+
+        // The doc above promises the [activate] lifecycle when this call
+        // bootstraps the session — and [activate] rolls the session back on
+        // a failed focus request. Skipping that rollback here left the
+        // coordinator reporting an active session with nobody holding focus.
+        if (activatedSession) {
+          await _deactivateSessionAfterFocusFailure(generation);
+        }
         rethrow;
       }
     });
@@ -245,12 +259,7 @@ final class AudioCoordinator {
 
       _sessionStateSubject.add(AudioSessionState.inactive(generation: generation));
     } on Object catch (error, stackTrace) {
-      MediaCoreLog.warning(
-        LogCategory.player,
-        'audio session deactivate failed',
-        error: error,
-        stackTrace: stackTrace,
-      );
+      MediaCoreLog.warning(LogCategory.player, 'audio session deactivate failed', error: error, stackTrace: stackTrace);
 
       _sessionStateSubject.add(AudioSessionState.error(generation: generation));
     }

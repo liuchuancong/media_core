@@ -148,12 +148,7 @@ final class AudioManager {
       try {
         await _focus.request();
       } on Object catch (error, stackTrace) {
-        MediaCoreLog.warning(
-          LogCategory.player,
-          'audio focus request failed',
-          error: error,
-          stackTrace: stackTrace,
-        );
+        MediaCoreLog.warning(LogCategory.player, 'audio focus request failed', error: error, stackTrace: stackTrace);
 
         if (activatedSession) {
           _active = false;
@@ -231,12 +226,7 @@ final class AudioManager {
       try {
         await _focus.request();
       } on Object catch (error, stackTrace) {
-        MediaCoreLog.warning(
-          LogCategory.player,
-          'audio focus request failed',
-          error: error,
-          stackTrace: stackTrace,
-        );
+        MediaCoreLog.warning(LogCategory.player, 'audio focus request failed', error: error, stackTrace: stackTrace);
 
         if (activatedSession) {
           _active = false;
