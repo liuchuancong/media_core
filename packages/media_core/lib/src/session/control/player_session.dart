@@ -65,10 +65,20 @@ final class PlayerSession {
 
   SessionState _state;
 
+  bool _disposed = false;
+
   final BehaviorSubject<SessionSnapshot> _snapshotController = BehaviorSubject<SessionSnapshot>();
 
   /// Updates session state.
+  ///
+  /// Ignored once the session is disposed: the closed snapshot subject cannot
+  /// take another event, and a disposed lifecycle must not be rewritten by a
+  /// late callback.
   void updateState(SessionState state) {
+    if (_disposed) {
+      return;
+    }
+
     _state = state;
 
     _emitSnapshot();
@@ -76,6 +86,10 @@ final class PlayerSession {
 
   /// Moves to next generation.
   SessionGeneration nextGeneration() {
+    if (_disposed) {
+      return _generation;
+    }
+
     _generation = _generation.next();
 
     _emitSnapshot();
@@ -85,6 +99,10 @@ final class PlayerSession {
 
   /// Replaces session context.
   void updateContext(SessionContext context) {
+    if (_disposed) {
+      return;
+    }
+
     _context = context;
 
     _emitSnapshot();
@@ -161,7 +179,16 @@ final class PlayerSession {
   }
 
   /// Disposes session.
+  ///
+  /// Idempotent: a second call must not push a snapshot into the already
+  /// closed subject, which would throw instead of quietly agreeing.
   Future<void> dispose() async {
+    if (_disposed) {
+      return;
+    }
+
+    _disposed = true;
+
     _state = const SessionState.disposed();
 
     _emitSnapshot();

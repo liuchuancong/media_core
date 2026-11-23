@@ -80,8 +80,13 @@ final class SessionController {
   }
 
   /// Pauses playback state.
+  ///
+  /// Only a session that can actually play may pause. The `active` guard this
+  /// used before also let `stopped`/`completed`/`error` sessions turn into
+  /// `paused` - a terminal status quietly rewritten into an active one, and a
+  /// recorded error erased by a stray pause.
   Future<void> pause() async {
-    if (!session.state.active) {
+    if (!session.state.playable) {
       return;
     }
 
@@ -111,11 +116,22 @@ final class SessionController {
   }
 
   /// Stops session.
+  ///
+  /// A disposed session stays disposed: `stop` answers a viewer's intent, and
+  /// a released lifecycle cannot be brought back to answer it.
   Future<void> stop() async {
+    if (session.state.status == SessionStatus.disposed) {
+      return;
+    }
+
     session.updateState(const SessionState.stopped());
   }
 
   /// Marks session as buffering.
+  ///
+  /// Only a playable session enters the condition - a `stopped`/`completed`
+  /// session reporting "buffering" is a lie about a stream that is not even
+  /// running, and an `opening` session would have its lifecycle stolen.
   ///
   /// [buffering] false ends the condition and restores the status the session
   /// was in before it - it must not *enter* buffering, which is what happened
@@ -123,7 +139,7 @@ final class SessionController {
   /// `buffering` (with `loading == true`) after the stream had recovered.
   void setBuffering({required bool buffering}) {
     if (buffering) {
-      if (session.state.active && session.state.status != SessionStatus.disposed) {
+      if (session.state.playable) {
         if (session.state.status != SessionStatus.buffering) {
           _statusBeforeBuffering = session.state.status;
         }
@@ -139,7 +155,11 @@ final class SessionController {
 
     final restored = _statusBeforeBuffering;
     _statusBeforeBuffering = null;
-    session.updateState(restored == SessionStatus.paused ? const SessionState.paused() : const SessionState.playing());
+
+    // The saved status is what comes back - collapsing everything to
+    // "paused or playing" turned a buffering stretch on a `ready` session
+    // into an unprompted start of playback.
+    session.updateState(SessionState(restored ?? SessionStatus.playing));
   }
 
   /// Marks session as completed.
