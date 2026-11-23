@@ -69,7 +69,7 @@ final class ReconcileScheduler {
 
     _queue.add(plan);
 
-    _update(currentState.rebuild((builder) => builder..pendingActions = _queue.length));
+    _syncPending();
   }
 
   /// Takes the next reconciliation plan from the queue.
@@ -78,26 +78,45 @@ final class ReconcileScheduler {
   ReconcilePlan? next() {
     final plan = _queue.poll();
 
-    _update(currentState.rebuild((builder) => builder..pendingActions = _queue.length));
+    _syncPending();
 
     return plan;
   }
 
   /// Marks reconciliation as started.
   ///
-  /// [plan] provides the number of actions being processed.
-  void start(ReconcilePlan plan) {
-    _update(currentState.start(plan.length));
+  /// The published pending count stays the queue's length: the plan now
+  /// running has already left the queue, and its length must not overwrite
+  /// the number of plans still waiting.
+  void start() {
+    _update(currentState.rebuild((builder) => builder..running = true));
   }
 
   /// Marks the current reconciliation as completed.
+  ///
+  /// The queue keeps its voice: plans still waiting stay counted, instead
+  /// of the stream declaring an empty ledger while work sits queued.
   void complete() {
-    _update(currentState.finish());
+    _update(
+      currentState.rebuild(
+        (builder) => builder
+          ..running = false
+          ..completed = true,
+      ),
+    );
   }
 
   /// Marks the current reconciliation as failed.
+  ///
+  /// Pending counts survive a failure, for the same reason as [complete].
   void fail() {
-    _update(currentState.fail());
+    _update(
+      currentState.rebuild(
+        (builder) => builder
+          ..running = false
+          ..failed = true,
+      ),
+    );
   }
 
   /// Clears all pending reconciliation plans.
@@ -105,6 +124,11 @@ final class ReconcileScheduler {
     _queue.clear();
 
     _update(ReconcileState.of());
+  }
+
+  /// Republishes the queue's length as the pending count.
+  void _syncPending() {
+    _update(currentState.rebuild((builder) => builder..pendingActions = _queue.length));
   }
 
   /// Updates the scheduler state.
