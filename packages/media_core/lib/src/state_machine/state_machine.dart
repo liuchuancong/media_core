@@ -82,7 +82,16 @@ final class StateMachine<S extends StateMachineState> {
     final candidates = findTransitions(event);
 
     for (final transition in candidates) {
-      final allowed = await transition.canExecute(context, state, event);
+      final bool allowed;
+
+      try {
+        allowed = await transition.canExecute(context, state, event);
+      } on Object {
+        // A throwing guard cannot vouch for its transition; the engine's
+        // contract is to answer instead of throwing, so it reads as a refusal
+        // and the next candidate gets its turn.
+        continue;
+      }
 
       if (allowed) {
         return true;
@@ -135,7 +144,18 @@ final class StateMachine<S extends StateMachineState> {
     }
 
     for (final transition in candidates) {
-      final allowed = await transition.canExecute(context, state, event);
+      final bool allowed;
+
+      try {
+        allowed = await transition.canExecute(context, state, event);
+      } on Object {
+        // The engine promises to report outcomes instead of throwing, and a
+        // guard is part of what it promises to survive: a throwing guard
+        // cannot vouch for its transition, so it reads as a refusal and the
+        // next candidate gets its turn — down to the honest 'all guards
+        // rejected' answer if none of them could speak.
+        continue;
+      }
 
       if (!allowed) {
         continue;
