@@ -13,12 +13,13 @@ void main() {
   const reducer = PresentationReducer();
 
   /// A state in the middle of a failed attempt: an error from the last try and
-  /// a target still pending.
+  /// a target still pending. Generation 2 — so a request-scoped event numbered
+  /// 1 is stale against it; generation 0 stays the platform's own voice.
   PresentationState stale() {
     return PresentationState.initial().copyWith(
       targetMode: PresentationMode.pip,
       transitioning: true,
-      generation: 1,
+      generation: 2,
       error: 'system refused the overlay',
     );
   }
@@ -80,10 +81,10 @@ void main() {
     test('a stale event still cannot overwrite a newer state', () {
       final next = reducer.reduce(
         stale(),
-        const PresentationEvent.completed(mode: PresentationMode.fullscreen),
+        const PresentationEvent.completed(mode: PresentationMode.fullscreen, generation: 1),
       );
 
-      expect(next, stale(), reason: 'events older than the state are ignored wholesale');
+      expect(next, stale(), reason: 'request-scoped events older than the state are ignored wholesale');
     });
   });
 
@@ -135,9 +136,7 @@ void main() {
 
     test('fullscreen forgets an error the adapter reported', () async {
       final controller = FullscreenController()
-        ..update(
-          FullscreenState.initial().copyWith(available: true, error: 'the window would not cover the screen'),
-        );
+        ..update(FullscreenState.initial().copyWith(available: true, error: 'the window would not cover the screen'));
 
       await controller.enter();
 
