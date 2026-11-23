@@ -101,8 +101,9 @@ final class ScreenshotManager {
 
   /// Surfaces currently rendering this player.
   ///
-  /// Insertion-ordered so the newest surface — the one actually on screen
-  /// after a host moved the video to another widget — is tried first.
+  /// Attach-ordered, oldest first; captures read it backwards so the newest
+  /// surface — the one actually on screen after a host moved the video to
+  /// another widget — is tried first.
   final LinkedHashSet<ScreenshotSurface> _surfaces = LinkedHashSet<ScreenshotSurface>();
 
   bool _disposed = false;
@@ -137,6 +138,10 @@ final class ScreenshotManager {
   bool get canCapture => _context.engineCaptureAvailable() || (config.surfaceFallback && hasSurface);
 
   /// Registers a widget surface that can render this player.
+  ///
+  /// Try order is newest-first: the surface a host attached last is the one
+  /// actually on screen after a move, so it must lead whether it is a fresh
+  /// widget or a re-registered one.
   void attachSurface(ScreenshotSurface surface) {
     if (_disposed) {
       return;
@@ -246,7 +251,12 @@ final class ScreenshotManager {
         return const <ScreenshotSource>[ScreenshotSource.engine];
 
       case ScreenshotRoute.surface:
-        return const <ScreenshotSource>[ScreenshotSource.surface];
+        // The config's refusal is a host policy ("must never read the widget
+        // layer"), so it binds an explicitly requested surface route too —
+        // otherwise the promise of reporting unavailable instead of quietly
+        // reading the screen has a hole big enough to drive a share sheet
+        // through.
+        return config.surfaceFallback ? const <ScreenshotSource>[ScreenshotSource.surface] : const <ScreenshotSource>[];
 
       case ScreenshotRoute.auto:
         final engineFirst = _context.engineCaptureAvailable();
@@ -303,7 +313,10 @@ final class ScreenshotManager {
   }
 
   Future<_CapturedFrame?> _captureFromSurface(ScreenshotOptions options) async {
-    for (final surface in List<ScreenshotSurface>.of(_surfaces)) {
+    // Newest surface first: a plain set insert puts a fresh attach at the
+    // end, and reading the set backwards is what makes "the one a host just
+    // attached" lead the try order.
+    for (final surface in List<ScreenshotSurface>.of(_surfaces).reversed) {
       try {
         final size = surface.captureSize(pixelRatio: options.pixelRatio);
 
