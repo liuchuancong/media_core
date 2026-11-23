@@ -228,12 +228,15 @@ final class ErrorPolicy {
 
   /// Determines the recommended action.
   ErrorPolicyAction decide(PlayerFailure failure, {int retryCount = 0}) {
-    if (failure.isCancelled) {
-      return ErrorPolicyAction.cancel;
-    }
-
+    // Invalidation outranks cancellation: stale and superseded are codes of
+    // the cancellation family, so an isCancelled check placed first would
+    // swallow them and leave the ignore branch below unreachable.
     if (failure.code == PlayerErrorCode.staleGeneration || failure.code == PlayerErrorCode.superseded) {
       return ErrorPolicyAction.ignore;
+    }
+
+    if (failure.isCancelled) {
+      return ErrorPolicyAction.cancel;
     }
 
     if (failure.code == PlayerErrorCode.disposed) {

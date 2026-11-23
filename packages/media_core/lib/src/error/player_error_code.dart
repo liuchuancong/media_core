@@ -22,12 +22,20 @@ final class PlayerErrorCode extends Equatable implements Comparable<PlayerErrorC
   /// Creates a custom player error code.
   ///
   /// Custom codes are preserved after trimming and are considered
-  /// non-built-in codes.
+  /// non-built-in codes. A custom code therefore must not reuse a built-in
+  /// value: [isBuiltIn] classifies by value, so a shadowing custom code
+  /// would silently report itself as built-in.
   factory PlayerErrorCode.custom(String value) {
     final normalized = value.trim();
 
     if (normalized.isEmpty) {
-      throw ArgumentError.value(value, 'value', 'PlayerIdentity error code cannot be empty.');
+      throw ArgumentError.value(value, 'value', 'Player error code cannot be empty.');
+    }
+
+    // Guard the documented "custom codes are non-built-in" promise instead
+    // of letting a shadowing value flip isBuiltIn behind the caller.
+    if (isBuiltInValue(normalized)) {
+      throw ArgumentError.value(value, 'value', 'Player error code cannot shadow a built-in value.');
     }
 
     return PlayerErrorCode._(normalized, normalized);
@@ -620,11 +628,11 @@ final class PlayerErrorCode extends Equatable implements Comparable<PlayerErrorC
     final nextName = (name ?? this.name).trim();
 
     if (nextValue.isEmpty) {
-      throw ArgumentError.value(value, 'value', 'PlayerIdentity error code cannot be empty.');
+      throw ArgumentError.value(value, 'value', 'Player error code cannot be empty.');
     }
 
     if (nextName.isEmpty) {
-      throw ArgumentError.value(name, 'name', 'PlayerIdentity error code name cannot be empty.');
+      throw ArgumentError.value(name, 'name', 'Player error code name cannot be empty.');
     }
 
     return PlayerErrorCode._(nextValue, nextName);

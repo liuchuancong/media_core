@@ -21,12 +21,21 @@ final class PlayerErrorCategory extends Equatable implements Comparable<PlayerEr
 
   /// Creates a custom player error category.
   ///
-  /// Custom category values are preserved after trimming.
+  /// Custom category values are preserved after trimming. Like
+  /// [PlayerErrorCode.custom], a custom category must not reuse a built-in
+  /// value: [isBuiltIn] classifies by value, so a shadowing custom category
+  /// would silently report itself as built-in.
   factory PlayerErrorCategory.custom(String value) {
     final normalized = value.trim();
 
     if (normalized.isEmpty) {
-      throw ArgumentError.value(value, 'value', 'PlayerIdentity error category cannot be empty.');
+      throw ArgumentError.value(value, 'value', 'Player error category cannot be empty.');
+    }
+
+    // Same guard as PlayerErrorCode.custom: keep custom() meaning
+    // "not one of the built-in values".
+    if (isBuiltInValue(normalized)) {
+      throw ArgumentError.value(value, 'value', 'Player error category cannot shadow a built-in value.');
     }
 
     return PlayerErrorCategory._(normalized, normalized);
@@ -380,11 +389,11 @@ final class PlayerErrorCategory extends Equatable implements Comparable<PlayerEr
     final nextName = (name ?? this.name).trim();
 
     if (nextValue.isEmpty) {
-      throw ArgumentError.value(value, 'value', 'PlayerIdentity error category cannot be empty.');
+      throw ArgumentError.value(value, 'value', 'Player error category cannot be empty.');
     }
 
     if (nextName.isEmpty) {
-      throw ArgumentError.value(name, 'name', 'PlayerIdentity error category name cannot be empty.');
+      throw ArgumentError.value(name, 'name', 'Player error category name cannot be empty.');
     }
 
     return PlayerErrorCategory._(nextValue, nextName);

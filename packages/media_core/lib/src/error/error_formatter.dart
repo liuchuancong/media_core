@@ -48,8 +48,12 @@ final class ErrorFormatter {
   /// Unlike [format], this method includes machine-readable information.
   /// Diagnostic context is included when available.
   static String formatLog(PlayerFailure failure) {
+    // These strings talk about "the player", not the PlayerIdentity type:
+    // an earlier scripted rename mislabelled diagnostics with the identity
+    // class name (e.g. "PlayerIdentity has been disposed" for a player
+    // disposal). Keep the subject the player itself.
     final buffer = StringBuffer()
-      ..write('PlayerIdentity failure')
+      ..write('Player failure')
       ..write(' [code=${failure.code.value}]');
 
     final category = failure.effectiveCategory;
@@ -217,7 +221,7 @@ final class ErrorFormatter {
     'authentication': 'Authentication error',
     'security': 'Security error',
 
-    'adapter': 'PlayerIdentity adapter error',
+    'adapter': 'Player adapter error',
     'backend': 'Playback backend error',
 
     'decoder': 'Decoder error',
@@ -239,7 +243,7 @@ final class ErrorFormatter {
     'recording': 'Recording error',
     'cache': 'Cache error',
 
-    'lifecycle': 'PlayerIdentity lifecycle error',
+    'lifecycle': 'Player lifecycle error',
     'recovery': 'Recovery error',
     'fallback': 'Fallback error',
   };
@@ -279,10 +283,10 @@ final class ErrorFormatter {
     'AUTHORIZATION_FAILED': 'Authorization failed',
     'TLS_ERROR': 'Secure connection failed',
 
-    'ADAPTER_UNAVAILABLE': 'PlayerIdentity adapter is unavailable',
-    'ADAPTER_UNSUPPORTED': 'PlayerIdentity adapter is not supported',
-    'ADAPTER_INITIALIZATION_FAILED': 'PlayerIdentity adapter initialization failed',
-    'ADAPTER_DISPOSED': 'PlayerIdentity adapter has been disposed',
+    'ADAPTER_UNAVAILABLE': 'Player adapter is unavailable',
+    'ADAPTER_UNSUPPORTED': 'Player adapter is not supported',
+    'ADAPTER_INITIALIZATION_FAILED': 'Player adapter initialization failed',
+    'ADAPTER_DISPOSED': 'Player adapter has been disposed',
 
     'BACKEND_UNAVAILABLE': 'Playback backend is unavailable',
     'BACKEND_INITIALIZATION_FAILED': 'Playback backend initialization failed',
@@ -343,9 +347,9 @@ final class ErrorFormatter {
     'CONCURRENCY_LIMIT_EXCEEDED': 'Concurrency limit was exceeded',
     'LOCK_UNAVAILABLE': 'Required lock is unavailable',
 
-    'PLAYER_DISPOSED': 'PlayerIdentity has been disposed',
-    'LIFECYCLE_INACTIVE': 'PlayerIdentity lifecycle is inactive',
-    'LIFECYCLE_TRANSITION_FAILED': 'PlayerIdentity lifecycle transition failed',
+    'PLAYER_DISPOSED': 'Player has been disposed',
+    'LIFECYCLE_INACTIVE': 'Player lifecycle is inactive',
+    'LIFECYCLE_TRANSITION_FAILED': 'Player lifecycle transition failed',
 
     'FALLBACK_UNAVAILABLE': 'Fallback is unavailable',
     'FALLBACK_SELECTION_FAILED': 'Fallback selection failed',
