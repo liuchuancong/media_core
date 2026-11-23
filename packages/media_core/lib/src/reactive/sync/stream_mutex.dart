@@ -64,6 +64,10 @@ class StreamMutex {
     try {
       await previous;
 
+      // Dispose is re-checked here on purpose: a run accepted before dispose
+      // but whose action never began is failed fast instead of executing new
+      // work on a disposed mutex. A run already inside its action is past
+      // this line and finishes normally.
       if (_disposed) {
         throw StateError('StreamMutex has been disposed.');
       }
@@ -112,10 +116,10 @@ class StreamMutex {
 
   /// Dispose the mutex.
   ///
-  /// Already queued operations are not forcibly cancelled because Dart
-  /// Futures cannot generally be cancelled.
-  ///
-  /// New operations will be rejected.
+  /// New operations will be rejected. An accepted operation whose action has
+  /// not started yet fails fast with a [StateError] once its turn in the
+  /// chain comes; the operation whose action is already running is allowed
+  /// to finish.
   void dispose() {
     _disposed = true;
   }

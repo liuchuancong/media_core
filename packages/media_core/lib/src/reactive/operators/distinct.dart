@@ -12,7 +12,10 @@ abstract final class Distinct {
       return source.distinct();
     }
 
-    return source.distinctUnique(equals: equals);
+    // [distinct], not [distinctUnique]: this helper compares each value to
+    // its *predecessor*, and [unique] below owns the whole-stream comparison
+    // — [1, 2, 1] must stay [1, 2, 1] here.
+    return source.distinct(equals);
   }
 
   /// Emits only values that have not appeared before.

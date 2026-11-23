@@ -27,7 +27,10 @@ import 'package:media_core/src/reactive/sync/stream_mutex.dart' show StreamMutex
 /// await queue.idle;
 /// ```
 class StreamQueue<T> {
-  final List<_QueueTask<T>> _queue = <_QueueTask<T>>[];
+  // Typed dynamic: add<R>() hands in _QueueTask<R> rows, and a hard cast to
+  // _QueueTask<T> would throw at runtime for any R other than T — Dart's as
+  // check is real here, not erased.
+  final List<_QueueTask<Object?>> _queue = <_QueueTask<Object?>>[];
 
   bool _running = false;
   bool _disposed = false;
@@ -71,7 +74,7 @@ class StreamQueue<T> {
 
     final task = _QueueTask<R>(action);
 
-    _queue.add(task as _QueueTask<T>);
+    _queue.add(task);
 
     _startNext();
 
@@ -137,7 +140,7 @@ class StreamQueue<T> {
     unawaited(_execute(task));
   }
 
-  Future<void> _execute(_QueueTask<T> task) async {
+  Future<void> _execute(_QueueTask<Object?> task) async {
     try {
       final result = await task.action();
 

@@ -51,7 +51,9 @@ extension PureLiveStreamExtensions<T> on Stream<T> {
       return distinct();
     }
 
-    return distinctUnique(equals: equals);
+    // [distinct], not [distinctUnique]: consecutive comparison, not a
+    // whole-stream set — [1, 2, 1] must stay [1, 2, 1] (see Distinct.stream).
+    return distinct(equals);
   }
 
   /// Maps each event to a stream and merges the resulting streams.

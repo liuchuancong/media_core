@@ -34,8 +34,18 @@ class StreamCancellationToken {
   bool get isActive => !_cancelled;
 
   /// Cancel this token.
+  ///
+  /// Notifies [whenCancelled] waiters — not just the owning
+  /// [StreamCancellationSource.cancel] path. A bare [cancel] that only flipped
+  /// the flag left every `whenCancelled` future hanging forever while
+  /// [isCancelled] already answered true.
   void cancel() {
+    if (_cancelled) {
+      return;
+    }
+
     _cancelled = true;
+    _notifyCancelled();
   }
 
   /// Throws [StreamCancelledException] if cancellation was requested.

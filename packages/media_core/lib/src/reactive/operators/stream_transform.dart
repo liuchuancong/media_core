@@ -48,7 +48,10 @@ abstract final class StreamTransform {
       return source.distinct();
     }
 
-    return source.distinctUnique(equals: equals);
+    // [distinct], not [distinctUnique]: this helper compares each value to
+    // its *predecessor*, while distinctUnique suppresses any value seen
+    // anywhere earlier in the stream — [1, 2, 1] must stay [1, 2, 1].
+    return source.distinct(equals);
   }
 
   /// Debounces [source].

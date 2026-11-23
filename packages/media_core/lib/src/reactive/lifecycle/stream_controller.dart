@@ -30,7 +30,7 @@ class StreamControllerManager {
   /// cancelled.
   final FutureOr<void> Function()? onDispose;
 
-  final CompositeSubscription _subscriptions = CompositeSubscription();
+  CompositeSubscription _subscriptions = CompositeSubscription();
 
   final Set<Timer> _timers = <Timer>{};
 
@@ -163,6 +163,11 @@ class StreamControllerManager {
     }
 
     await _subscriptions.cancel();
+
+    // rxdart's CompositeSubscription tears itself down on cancel — a later
+    // add() would throw "This CompositeSubscription was disposed". The doc
+    // promises a still-living manager, so the ledger is replaced fresh.
+    _subscriptions = CompositeSubscription();
   }
 
   /// Cancels all managed timers.
