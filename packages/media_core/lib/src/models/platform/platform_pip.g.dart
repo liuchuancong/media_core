@@ -35,8 +35,7 @@ class _$PlatformPip extends PlatformPip {
     required this.keepControls,
   }) : super._();
   @override
-  PlatformPip rebuild(void Function(PlatformPipBuilder) updates) =>
-      (toBuilder()..update(updates)).build();
+  PlatformPip rebuild(void Function(PlatformPipBuilder) updates) => (toBuilder()..update(updates)).build();
 
   @override
   PlatformPipBuilder toBuilder() => PlatformPipBuilder()..replace(this);
@@ -95,8 +94,7 @@ class PlatformPipBuilder implements Builder<PlatformPip, PlatformPipBuilder> {
 
   bool? _customFloatingWindow;
   bool? get customFloatingWindow => _$this._customFloatingWindow;
-  set customFloatingWindow(bool? customFloatingWindow) =>
-      _$this._customFloatingWindow = customFloatingWindow;
+  set customFloatingWindow(bool? customFloatingWindow) => _$this._customFloatingWindow = customFloatingWindow;
 
   bool? _autoEnter;
   bool? get autoEnter => _$this._autoEnter;
@@ -104,8 +102,7 @@ class PlatformPipBuilder implements Builder<PlatformPip, PlatformPipBuilder> {
 
   bool? _backgroundAudio;
   bool? get backgroundAudio => _$this._backgroundAudio;
-  set backgroundAudio(bool? backgroundAudio) =>
-      _$this._backgroundAudio = backgroundAudio;
+  set backgroundAudio(bool? backgroundAudio) => _$this._backgroundAudio = backgroundAudio;
 
   bool? _resizeable;
   bool? get resizeable => _$this._resizeable;
@@ -151,41 +148,17 @@ class PlatformPipBuilder implements Builder<PlatformPip, PlatformPipBuilder> {
     final _$result =
         _$v ??
         _$PlatformPip._(
-          enabled: BuiltValueNullFieldError.checkNotNull(
-            enabled,
-            r'PlatformPip',
-            'enabled',
-          ),
-          systemPip: BuiltValueNullFieldError.checkNotNull(
-            systemPip,
-            r'PlatformPip',
-            'systemPip',
-          ),
+          enabled: BuiltValueNullFieldError.checkNotNull(enabled, r'PlatformPip', 'enabled'),
+          systemPip: BuiltValueNullFieldError.checkNotNull(systemPip, r'PlatformPip', 'systemPip'),
           customFloatingWindow: BuiltValueNullFieldError.checkNotNull(
             customFloatingWindow,
             r'PlatformPip',
             'customFloatingWindow',
           ),
-          autoEnter: BuiltValueNullFieldError.checkNotNull(
-            autoEnter,
-            r'PlatformPip',
-            'autoEnter',
-          ),
-          backgroundAudio: BuiltValueNullFieldError.checkNotNull(
-            backgroundAudio,
-            r'PlatformPip',
-            'backgroundAudio',
-          ),
-          resizeable: BuiltValueNullFieldError.checkNotNull(
-            resizeable,
-            r'PlatformPip',
-            'resizeable',
-          ),
-          keepControls: BuiltValueNullFieldError.checkNotNull(
-            keepControls,
-            r'PlatformPip',
-            'keepControls',
-          ),
+          autoEnter: BuiltValueNullFieldError.checkNotNull(autoEnter, r'PlatformPip', 'autoEnter'),
+          backgroundAudio: BuiltValueNullFieldError.checkNotNull(backgroundAudio, r'PlatformPip', 'backgroundAudio'),
+          resizeable: BuiltValueNullFieldError.checkNotNull(resizeable, r'PlatformPip', 'resizeable'),
+          keepControls: BuiltValueNullFieldError.checkNotNull(keepControls, r'PlatformPip', 'keepControls'),
         );
     replace(_$result);
     return _$result;

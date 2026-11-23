@@ -44,8 +44,7 @@ class _$PlatformAudio extends PlatformAudio {
     required this.sampleRates,
   }) : super._();
   @override
-  PlatformAudio rebuild(void Function(PlatformAudioBuilder) updates) =>
-      (toBuilder()..update(updates)).build();
+  PlatformAudio rebuild(void Function(PlatformAudioBuilder) updates) => (toBuilder()..update(updates)).build();
 
   @override
   PlatformAudioBuilder toBuilder() => PlatformAudioBuilder()..replace(this);
@@ -100,8 +99,7 @@ class _$PlatformAudio extends PlatformAudio {
   }
 }
 
-class PlatformAudioBuilder
-    implements Builder<PlatformAudio, PlatformAudioBuilder> {
+class PlatformAudioBuilder implements Builder<PlatformAudio, PlatformAudioBuilder> {
   _$PlatformAudio? _$v;
 
   bool? _enabled;
@@ -114,8 +112,7 @@ class PlatformAudioBuilder
 
   bool? _volumeControl;
   bool? get volumeControl => _$this._volumeControl;
-  set volumeControl(bool? volumeControl) =>
-      _$this._volumeControl = volumeControl;
+  set volumeControl(bool? volumeControl) => _$this._volumeControl = volumeControl;
 
   bool? _muteControl;
   bool? get muteControl => _$this._muteControl;
@@ -184,56 +181,16 @@ class PlatformAudioBuilder
     final _$result =
         _$v ??
         _$PlatformAudio._(
-          enabled: BuiltValueNullFieldError.checkNotNull(
-            enabled,
-            r'PlatformAudio',
-            'enabled',
-          ),
-          output: BuiltValueNullFieldError.checkNotNull(
-            output,
-            r'PlatformAudio',
-            'output',
-          ),
-          volumeControl: BuiltValueNullFieldError.checkNotNull(
-            volumeControl,
-            r'PlatformAudio',
-            'volumeControl',
-          ),
-          muteControl: BuiltValueNullFieldError.checkNotNull(
-            muteControl,
-            r'PlatformAudio',
-            'muteControl',
-          ),
-          audioFocus: BuiltValueNullFieldError.checkNotNull(
-            audioFocus,
-            r'PlatformAudio',
-            'audioFocus',
-          ),
-          bluetooth: BuiltValueNullFieldError.checkNotNull(
-            bluetooth,
-            r'PlatformAudio',
-            'bluetooth',
-          ),
-          speaker: BuiltValueNullFieldError.checkNotNull(
-            speaker,
-            r'PlatformAudio',
-            'speaker',
-          ),
-          headphones: BuiltValueNullFieldError.checkNotNull(
-            headphones,
-            r'PlatformAudio',
-            'headphones',
-          ),
-          maxChannels: BuiltValueNullFieldError.checkNotNull(
-            maxChannels,
-            r'PlatformAudio',
-            'maxChannels',
-          ),
-          sampleRates: BuiltValueNullFieldError.checkNotNull(
-            sampleRates,
-            r'PlatformAudio',
-            'sampleRates',
-          ),
+          enabled: BuiltValueNullFieldError.checkNotNull(enabled, r'PlatformAudio', 'enabled'),
+          output: BuiltValueNullFieldError.checkNotNull(output, r'PlatformAudio', 'output'),
+          volumeControl: BuiltValueNullFieldError.checkNotNull(volumeControl, r'PlatformAudio', 'volumeControl'),
+          muteControl: BuiltValueNullFieldError.checkNotNull(muteControl, r'PlatformAudio', 'muteControl'),
+          audioFocus: BuiltValueNullFieldError.checkNotNull(audioFocus, r'PlatformAudio', 'audioFocus'),
+          bluetooth: BuiltValueNullFieldError.checkNotNull(bluetooth, r'PlatformAudio', 'bluetooth'),
+          speaker: BuiltValueNullFieldError.checkNotNull(speaker, r'PlatformAudio', 'speaker'),
+          headphones: BuiltValueNullFieldError.checkNotNull(headphones, r'PlatformAudio', 'headphones'),
+          maxChannels: BuiltValueNullFieldError.checkNotNull(maxChannels, r'PlatformAudio', 'maxChannels'),
+          sampleRates: BuiltValueNullFieldError.checkNotNull(sampleRates, r'PlatformAudio', 'sampleRates'),
         );
     replace(_$result);
     return _$result;

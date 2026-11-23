@@ -32,8 +32,7 @@ class _$PlatformSurface extends PlatformSurface {
     required this.persistent,
   }) : super._();
   @override
-  PlatformSurface rebuild(void Function(PlatformSurfaceBuilder) updates) =>
-      (toBuilder()..update(updates)).build();
+  PlatformSurface rebuild(void Function(PlatformSurfaceBuilder) updates) => (toBuilder()..update(updates)).build();
 
   @override
   PlatformSurfaceBuilder toBuilder() => PlatformSurfaceBuilder()..replace(this);
@@ -46,8 +45,7 @@ class _$PlatformSurface extends PlatformSurface {
         id == other.id &&
         supportsResize == other.supportsResize &&
         supportsRotation == other.supportsRotation &&
-        requiresRecreationOnSizeChange ==
-            other.requiresRecreationOnSizeChange &&
+        requiresRecreationOnSizeChange == other.requiresRecreationOnSizeChange &&
         persistent == other.persistent;
   }
 
@@ -71,17 +69,13 @@ class _$PlatformSurface extends PlatformSurface {
           ..add('id', id)
           ..add('supportsResize', supportsResize)
           ..add('supportsRotation', supportsRotation)
-          ..add(
-            'requiresRecreationOnSizeChange',
-            requiresRecreationOnSizeChange,
-          )
+          ..add('requiresRecreationOnSizeChange', requiresRecreationOnSizeChange)
           ..add('persistent', persistent))
         .toString();
   }
 }
 
-class PlatformSurfaceBuilder
-    implements Builder<PlatformSurface, PlatformSurfaceBuilder> {
+class PlatformSurfaceBuilder implements Builder<PlatformSurface, PlatformSurfaceBuilder> {
   _$PlatformSurface? _$v;
 
   PlatformSurfaceType? _type;
@@ -94,17 +88,14 @@ class PlatformSurfaceBuilder
 
   bool? _supportsResize;
   bool? get supportsResize => _$this._supportsResize;
-  set supportsResize(bool? supportsResize) =>
-      _$this._supportsResize = supportsResize;
+  set supportsResize(bool? supportsResize) => _$this._supportsResize = supportsResize;
 
   bool? _supportsRotation;
   bool? get supportsRotation => _$this._supportsRotation;
-  set supportsRotation(bool? supportsRotation) =>
-      _$this._supportsRotation = supportsRotation;
+  set supportsRotation(bool? supportsRotation) => _$this._supportsRotation = supportsRotation;
 
   bool? _requiresRecreationOnSizeChange;
-  bool? get requiresRecreationOnSizeChange =>
-      _$this._requiresRecreationOnSizeChange;
+  bool? get requiresRecreationOnSizeChange => _$this._requiresRecreationOnSizeChange;
   set requiresRecreationOnSizeChange(bool? requiresRecreationOnSizeChange) =>
       _$this._requiresRecreationOnSizeChange = requiresRecreationOnSizeChange;
 
@@ -147,17 +138,9 @@ class PlatformSurfaceBuilder
     final _$result =
         _$v ??
         _$PlatformSurface._(
-          type: BuiltValueNullFieldError.checkNotNull(
-            type,
-            r'PlatformSurface',
-            'type',
-          ),
+          type: BuiltValueNullFieldError.checkNotNull(type, r'PlatformSurface', 'type'),
           id: id,
-          supportsResize: BuiltValueNullFieldError.checkNotNull(
-            supportsResize,
-            r'PlatformSurface',
-            'supportsResize',
-          ),
+          supportsResize: BuiltValueNullFieldError.checkNotNull(supportsResize, r'PlatformSurface', 'supportsResize'),
           supportsRotation: BuiltValueNullFieldError.checkNotNull(
             supportsRotation,
             r'PlatformSurface',
@@ -168,11 +151,7 @@ class PlatformSurfaceBuilder
             r'PlatformSurface',
             'requiresRecreationOnSizeChange',
           ),
-          persistent: BuiltValueNullFieldError.checkNotNull(
-            persistent,
-            r'PlatformSurface',
-            'persistent',
-          ),
+          persistent: BuiltValueNullFieldError.checkNotNull(persistent, r'PlatformSurface', 'persistent'),
         );
     replace(_$result);
     return _$result;

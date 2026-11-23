@@ -222,12 +222,17 @@ final class PlatformCodecCapabilities extends Equatable {
 
     if (raw is Map) {
       for (final entry in raw.entries) {
-        final codec = VideoCodec.tryParse(entry.key.toString());
         final value = entry.value;
 
-        if (codec == null || value is! Map) {
+        if (value is! Map) {
           continue;
         }
+
+        // The VideoCodec vocabulary promises that a codec name it does not
+        // know is folded into [VideoCodec.other], not dropped — dropping it
+        // would erase "the device decodes something we do not name" from the
+        // record and let a decode decision read a partial probe as complete.
+        final codec = VideoCodec.tryParse(entry.key.toString()) ?? VideoCodec.other;
 
         video[codec] = CodecDecodeSupport.fromMap(codec, value.map((key, item) => MapEntry(key.toString(), item)));
       }

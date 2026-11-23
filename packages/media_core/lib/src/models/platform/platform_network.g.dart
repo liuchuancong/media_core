@@ -44,8 +44,7 @@ class _$PlatformNetwork extends PlatformNetwork {
     required this.maxConnections,
   }) : super._();
   @override
-  PlatformNetwork rebuild(void Function(PlatformNetworkBuilder) updates) =>
-      (toBuilder()..update(updates)).build();
+  PlatformNetwork rebuild(void Function(PlatformNetworkBuilder) updates) => (toBuilder()..update(updates)).build();
 
   @override
   PlatformNetworkBuilder toBuilder() => PlatformNetworkBuilder()..replace(this);
@@ -100,8 +99,7 @@ class _$PlatformNetwork extends PlatformNetwork {
   }
 }
 
-class PlatformNetworkBuilder
-    implements Builder<PlatformNetwork, PlatformNetworkBuilder> {
+class PlatformNetworkBuilder implements Builder<PlatformNetwork, PlatformNetworkBuilder> {
   _$PlatformNetwork? _$v;
 
   bool? _enabled;
@@ -142,8 +140,7 @@ class PlatformNetworkBuilder
 
   int? _maxConnections;
   int? get maxConnections => _$this._maxConnections;
-  set maxConnections(int? maxConnections) =>
-      _$this._maxConnections = maxConnections;
+  set maxConnections(int? maxConnections) => _$this._maxConnections = maxConnections;
 
   PlatformNetworkBuilder() {
     PlatformNetwork._initialize(this);
@@ -184,56 +181,16 @@ class PlatformNetworkBuilder
     final _$result =
         _$v ??
         _$PlatformNetwork._(
-          enabled: BuiltValueNullFieldError.checkNotNull(
-            enabled,
-            r'PlatformNetwork',
-            'enabled',
-          ),
-          http: BuiltValueNullFieldError.checkNotNull(
-            http,
-            r'PlatformNetwork',
-            'http',
-          ),
-          https: BuiltValueNullFieldError.checkNotNull(
-            https,
-            r'PlatformNetwork',
-            'https',
-          ),
-          hls: BuiltValueNullFieldError.checkNotNull(
-            hls,
-            r'PlatformNetwork',
-            'hls',
-          ),
-          dash: BuiltValueNullFieldError.checkNotNull(
-            dash,
-            r'PlatformNetwork',
-            'dash',
-          ),
-          rtmp: BuiltValueNullFieldError.checkNotNull(
-            rtmp,
-            r'PlatformNetwork',
-            'rtmp',
-          ),
-          websocket: BuiltValueNullFieldError.checkNotNull(
-            websocket,
-            r'PlatformNetwork',
-            'websocket',
-          ),
-          proxy: BuiltValueNullFieldError.checkNotNull(
-            proxy,
-            r'PlatformNetwork',
-            'proxy',
-          ),
-          tls: BuiltValueNullFieldError.checkNotNull(
-            tls,
-            r'PlatformNetwork',
-            'tls',
-          ),
-          maxConnections: BuiltValueNullFieldError.checkNotNull(
-            maxConnections,
-            r'PlatformNetwork',
-            'maxConnections',
-          ),
+          enabled: BuiltValueNullFieldError.checkNotNull(enabled, r'PlatformNetwork', 'enabled'),
+          http: BuiltValueNullFieldError.checkNotNull(http, r'PlatformNetwork', 'http'),
+          https: BuiltValueNullFieldError.checkNotNull(https, r'PlatformNetwork', 'https'),
+          hls: BuiltValueNullFieldError.checkNotNull(hls, r'PlatformNetwork', 'hls'),
+          dash: BuiltValueNullFieldError.checkNotNull(dash, r'PlatformNetwork', 'dash'),
+          rtmp: BuiltValueNullFieldError.checkNotNull(rtmp, r'PlatformNetwork', 'rtmp'),
+          websocket: BuiltValueNullFieldError.checkNotNull(websocket, r'PlatformNetwork', 'websocket'),
+          proxy: BuiltValueNullFieldError.checkNotNull(proxy, r'PlatformNetwork', 'proxy'),
+          tls: BuiltValueNullFieldError.checkNotNull(tls, r'PlatformNetwork', 'tls'),
+          maxConnections: BuiltValueNullFieldError.checkNotNull(maxConnections, r'PlatformNetwork', 'maxConnections'),
         );
     replace(_$result);
     return _$result;

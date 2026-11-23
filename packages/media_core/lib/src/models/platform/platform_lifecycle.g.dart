@@ -22,9 +22,8 @@ class _$PlatformLifecycle extends PlatformLifecycle {
   @override
   final bool restoreAfterSuspend;
 
-  factory _$PlatformLifecycle([
-    void Function(PlatformLifecycleBuilder)? updates,
-  ]) => (PlatformLifecycleBuilder()..update(updates))._build();
+  factory _$PlatformLifecycle([void Function(PlatformLifecycleBuilder)? updates]) =>
+      (PlatformLifecycleBuilder()..update(updates))._build();
 
   _$PlatformLifecycle._({
     required this.backgroundPlayback,
@@ -36,12 +35,10 @@ class _$PlatformLifecycle extends PlatformLifecycle {
     required this.restoreAfterSuspend,
   }) : super._();
   @override
-  PlatformLifecycle rebuild(void Function(PlatformLifecycleBuilder) updates) =>
-      (toBuilder()..update(updates)).build();
+  PlatformLifecycle rebuild(void Function(PlatformLifecycleBuilder) updates) => (toBuilder()..update(updates)).build();
 
   @override
-  PlatformLifecycleBuilder toBuilder() =>
-      PlatformLifecycleBuilder()..replace(this);
+  PlatformLifecycleBuilder toBuilder() => PlatformLifecycleBuilder()..replace(this);
 
   @override
   bool operator ==(Object other) {
@@ -84,44 +81,36 @@ class _$PlatformLifecycle extends PlatformLifecycle {
   }
 }
 
-class PlatformLifecycleBuilder
-    implements Builder<PlatformLifecycle, PlatformLifecycleBuilder> {
+class PlatformLifecycleBuilder implements Builder<PlatformLifecycle, PlatformLifecycleBuilder> {
   _$PlatformLifecycle? _$v;
 
   bool? _backgroundPlayback;
   bool? get backgroundPlayback => _$this._backgroundPlayback;
-  set backgroundPlayback(bool? backgroundPlayback) =>
-      _$this._backgroundPlayback = backgroundPlayback;
+  set backgroundPlayback(bool? backgroundPlayback) => _$this._backgroundPlayback = backgroundPlayback;
 
   bool? _pauseOnInactive;
   bool? get pauseOnInactive => _$this._pauseOnInactive;
-  set pauseOnInactive(bool? pauseOnInactive) =>
-      _$this._pauseOnInactive = pauseOnInactive;
+  set pauseOnInactive(bool? pauseOnInactive) => _$this._pauseOnInactive = pauseOnInactive;
 
   bool? _pauseOnBackground;
   bool? get pauseOnBackground => _$this._pauseOnBackground;
-  set pauseOnBackground(bool? pauseOnBackground) =>
-      _$this._pauseOnBackground = pauseOnBackground;
+  set pauseOnBackground(bool? pauseOnBackground) => _$this._pauseOnBackground = pauseOnBackground;
 
   bool? _resumeOnForeground;
   bool? get resumeOnForeground => _$this._resumeOnForeground;
-  set resumeOnForeground(bool? resumeOnForeground) =>
-      _$this._resumeOnForeground = resumeOnForeground;
+  set resumeOnForeground(bool? resumeOnForeground) => _$this._resumeOnForeground = resumeOnForeground;
 
   bool? _keepAudioAlive;
   bool? get keepAudioAlive => _$this._keepAudioAlive;
-  set keepAudioAlive(bool? keepAudioAlive) =>
-      _$this._keepAudioAlive = keepAudioAlive;
+  set keepAudioAlive(bool? keepAudioAlive) => _$this._keepAudioAlive = keepAudioAlive;
 
   bool? _suspendAllowed;
   bool? get suspendAllowed => _$this._suspendAllowed;
-  set suspendAllowed(bool? suspendAllowed) =>
-      _$this._suspendAllowed = suspendAllowed;
+  set suspendAllowed(bool? suspendAllowed) => _$this._suspendAllowed = suspendAllowed;
 
   bool? _restoreAfterSuspend;
   bool? get restoreAfterSuspend => _$this._restoreAfterSuspend;
-  set restoreAfterSuspend(bool? restoreAfterSuspend) =>
-      _$this._restoreAfterSuspend = restoreAfterSuspend;
+  set restoreAfterSuspend(bool? restoreAfterSuspend) => _$this._restoreAfterSuspend = restoreAfterSuspend;
 
   PlatformLifecycleBuilder() {
     PlatformLifecycle._initialize(this);
@@ -179,16 +168,8 @@ class PlatformLifecycleBuilder
             r'PlatformLifecycle',
             'resumeOnForeground',
           ),
-          keepAudioAlive: BuiltValueNullFieldError.checkNotNull(
-            keepAudioAlive,
-            r'PlatformLifecycle',
-            'keepAudioAlive',
-          ),
-          suspendAllowed: BuiltValueNullFieldError.checkNotNull(
-            suspendAllowed,
-            r'PlatformLifecycle',
-            'suspendAllowed',
-          ),
+          keepAudioAlive: BuiltValueNullFieldError.checkNotNull(keepAudioAlive, r'PlatformLifecycle', 'keepAudioAlive'),
+          suspendAllowed: BuiltValueNullFieldError.checkNotNull(suspendAllowed, r'PlatformLifecycle', 'suspendAllowed'),
           restoreAfterSuspend: BuiltValueNullFieldError.checkNotNull(
             restoreAfterSuspend,
             r'PlatformLifecycle',

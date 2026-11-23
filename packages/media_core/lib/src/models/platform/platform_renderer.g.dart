@@ -20,9 +20,8 @@ class _$PlatformRenderer extends PlatformRenderer {
   @override
   final bool supportsOverlay;
 
-  factory _$PlatformRenderer([
-    void Function(PlatformRendererBuilder)? updates,
-  ]) => (PlatformRendererBuilder()..update(updates))._build();
+  factory _$PlatformRenderer([void Function(PlatformRendererBuilder)? updates]) =>
+      (PlatformRendererBuilder()..update(updates))._build();
 
   _$PlatformRenderer._({
     required this.type,
@@ -33,12 +32,10 @@ class _$PlatformRenderer extends PlatformRenderer {
     required this.supportsOverlay,
   }) : super._();
   @override
-  PlatformRenderer rebuild(void Function(PlatformRendererBuilder) updates) =>
-      (toBuilder()..update(updates)).build();
+  PlatformRenderer rebuild(void Function(PlatformRendererBuilder) updates) => (toBuilder()..update(updates)).build();
 
   @override
-  PlatformRendererBuilder toBuilder() =>
-      PlatformRendererBuilder()..replace(this);
+  PlatformRendererBuilder toBuilder() => PlatformRendererBuilder()..replace(this);
 
   @override
   bool operator ==(Object other) {
@@ -78,8 +75,7 @@ class _$PlatformRenderer extends PlatformRenderer {
   }
 }
 
-class PlatformRendererBuilder
-    implements Builder<PlatformRenderer, PlatformRendererBuilder> {
+class PlatformRendererBuilder implements Builder<PlatformRenderer, PlatformRendererBuilder> {
   _$PlatformRenderer? _$v;
 
   PlatformRendererType? _type;
@@ -88,8 +84,7 @@ class PlatformRendererBuilder
 
   bool? _hardwareAcceleration;
   bool? get hardwareAcceleration => _$this._hardwareAcceleration;
-  set hardwareAcceleration(bool? hardwareAcceleration) =>
-      _$this._hardwareAcceleration = hardwareAcceleration;
+  set hardwareAcceleration(bool? hardwareAcceleration) => _$this._hardwareAcceleration = hardwareAcceleration;
 
   bool? _gpuRendering;
   bool? get gpuRendering => _$this._gpuRendering;
@@ -97,18 +92,15 @@ class PlatformRendererBuilder
 
   bool? _supportsSurface;
   bool? get supportsSurface => _$this._supportsSurface;
-  set supportsSurface(bool? supportsSurface) =>
-      _$this._supportsSurface = supportsSurface;
+  set supportsSurface(bool? supportsSurface) => _$this._supportsSurface = supportsSurface;
 
   bool? _supportsTexture;
   bool? get supportsTexture => _$this._supportsTexture;
-  set supportsTexture(bool? supportsTexture) =>
-      _$this._supportsTexture = supportsTexture;
+  set supportsTexture(bool? supportsTexture) => _$this._supportsTexture = supportsTexture;
 
   bool? _supportsOverlay;
   bool? get supportsOverlay => _$this._supportsOverlay;
-  set supportsOverlay(bool? supportsOverlay) =>
-      _$this._supportsOverlay = supportsOverlay;
+  set supportsOverlay(bool? supportsOverlay) => _$this._supportsOverlay = supportsOverlay;
 
   PlatformRendererBuilder() {
     PlatformRenderer._initialize(this);
@@ -145,21 +137,13 @@ class PlatformRendererBuilder
     final _$result =
         _$v ??
         _$PlatformRenderer._(
-          type: BuiltValueNullFieldError.checkNotNull(
-            type,
-            r'PlatformRenderer',
-            'type',
-          ),
+          type: BuiltValueNullFieldError.checkNotNull(type, r'PlatformRenderer', 'type'),
           hardwareAcceleration: BuiltValueNullFieldError.checkNotNull(
             hardwareAcceleration,
             r'PlatformRenderer',
             'hardwareAcceleration',
           ),
-          gpuRendering: BuiltValueNullFieldError.checkNotNull(
-            gpuRendering,
-            r'PlatformRenderer',
-            'gpuRendering',
-          ),
+          gpuRendering: BuiltValueNullFieldError.checkNotNull(gpuRendering, r'PlatformRenderer', 'gpuRendering'),
           supportsSurface: BuiltValueNullFieldError.checkNotNull(
             supportsSurface,
             r'PlatformRenderer',

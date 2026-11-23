@@ -43,7 +43,11 @@ final class PlatformDeviceProfile extends Equatable {
       totalRamMb: (map['totalRamMb'] as num?)?.toInt(),
       lowRamDevice: map['lowRamDevice'] as bool? ?? false,
       supports64BitAbi: map['supports64BitAbi'] as bool? ?? true,
-      reported: map['reported'] as bool? ?? true,
+      // Falls back to the unknown profile like every other field: a partial
+      // payload must not claim a probe happened. Claiming `reported: true`
+      // here is exactly how a partial payload turns into a tuned-down
+      // device — {cpuCores: 1} alone would read as a measured 1-core box.
+      reported: map['reported'] as bool? ?? false,
     );
   }
 

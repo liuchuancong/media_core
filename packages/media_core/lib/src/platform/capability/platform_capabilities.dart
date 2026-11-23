@@ -140,6 +140,8 @@ final class PlatformCapabilities extends Equatable {
     bool? networkPlayback,
 
     bool? localPlayback,
+
+    bool? reported,
   }) {
     return PlatformCapabilities(
       hardwareDecode: hardwareDecode ?? this.hardwareDecode,
@@ -163,6 +165,10 @@ final class PlatformCapabilities extends Equatable {
       networkPlayback: networkPlayback ?? this.networkPlayback,
 
       localPlayback: localPlayback ?? this.localPlayback,
+
+      // Not carrying `reported` would silently downgrade every probed answer
+      // to "nobody asked" — the one fact this flag exists to preserve.
+      reported: reported ?? this.reported,
     );
   }
 
