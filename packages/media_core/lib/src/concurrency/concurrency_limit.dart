@@ -52,8 +52,20 @@ final class ConcurrencyLimit {
 
   final List<PoolResource> _resources = [];
 
+  int _pendingAcquires = 0;
+
   /// Current active executions.
   int get current => _resources.length;
+
+  /// Whether any acquire is still waiting for its permit.
+  ///
+  /// The window between the pool granting a permit and the local bookkeeping
+  /// seeing it is a microtask wide; a container dropping the limit inside it
+  /// would hand the next caller a fresh bucket and over-issue the resource.
+  bool get hasWaiters => _pendingAcquires > 0;
+
+  /// Whether no permit is held and no acquire is waiting.
+  bool get isIdle => current == 0 && !hasWaiters;
 
   /// Available execution slots.
   int get available => maxConcurrent - current;
@@ -68,9 +80,15 @@ final class ConcurrencyLimit {
   ///
   /// Waits when all slots are occupied.
   Future<void> acquire() async {
-    final resource = await _pool.request();
+    _pendingAcquires++;
 
-    _resources.add(resource);
+    try {
+      final resource = await _pool.request();
+
+      _resources.add(resource);
+    } finally {
+      _pendingAcquires--;
+    }
   }
 
   /// Releases one execution permit.

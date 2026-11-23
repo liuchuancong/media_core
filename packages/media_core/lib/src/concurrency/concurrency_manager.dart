@@ -119,12 +119,18 @@ final class ConcurrencyManager {
   /// Removes idle resources.
   ///
   /// Running operations are not interrupted.
+  ///
+  /// The keyed containers' discipline applies here too: between a release and
+  /// the queued waiter's resume, a lock or mutex reads unlocked while someone
+  /// still relies on it, and dropping it in that window would let the next
+  /// caller create a second one for the same key and run concurrently. Only a
+  /// resource that neither holds nor awaits anyone is idle enough to drop.
   void cleanup() {
-    _locks.removeWhere((_, lock) => !lock.locked);
+    _locks.removeWhere((_, lock) => lock.isIdle);
 
-    _mutexes.removeWhere((_, mutex) => !mutex.locked);
+    _mutexes.removeWhere((_, mutex) => mutex.isIdle);
 
-    _limits.removeWhere((_, limit) => limit.current == 0);
+    _limits.removeWhere((_, limit) => limit.isIdle);
 
     _executors.removeWhere((_, executor) => !executor.running && executor.pendingCount == 0);
   }
