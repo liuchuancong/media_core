@@ -217,7 +217,12 @@ void main() {
       final selector = PlayerAdapterSelector(registry);
 
       final uri = Uri.parse('https://example.com/v.mp4');
-      final flat = PlayerSource.of(id: SourceId('s'), uri: uri, protocol: SourceProtocol.https, format: SourceFormat.mp4);
+      final flat = PlayerSource.of(
+        id: SourceId('s'),
+        uri: uri,
+        protocol: SourceProtocol.https,
+        format: SourceFormat.mp4,
+      );
       final media = ProgressiveMediaSource(track: _videoTrack(uri.toString()));
 
       expect(selector.require(flat).id, selector.requireMedia(media).id);
