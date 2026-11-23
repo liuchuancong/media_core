@@ -80,8 +80,14 @@ final class PlayerFactoryConfig {
   final PlayerPolicy? policy;
 
   /// Whether a backend was explicitly selected.
+  ///
+  /// A blank answer is no answer: whitespace-only text is a holdover of an
+  /// unset field, not a choice, so it is trimmed away before asking — the
+  /// same reading every other has-text check in this codebase applies.
   bool get hasPreferredBackend {
-    return preferredBackend != null && preferredBackend!.isNotEmpty;
+    final backend = preferredBackend?.trim();
+
+    return backend != null && backend.isNotEmpty;
   }
 
   /// Creates a copy with changed values.
