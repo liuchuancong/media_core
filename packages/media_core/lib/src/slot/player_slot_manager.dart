@@ -53,8 +53,19 @@ final class PlayerSlotManager {
     return _slots.length;
   }
 
-  /// Creates a new slot.
+  /// Creates a new slot, or returns the existing one unchanged.
+  ///
+  /// Creating over a live id must not clobber it: the manager hands slot
+  /// objects out, so a host may still hold the previous one — replacing it
+  /// would leave the manager and the host disagreeing about a slot that
+  /// claims an assigned player. A create carries no new data, so the honest
+  /// move is to hand back what is already there.
   PlayerSlot create(SlotId id) {
+    final existing = _slots[id];
+    if (existing != null) {
+      return existing;
+    }
+
     final slot = PlayerSlot(id: id);
 
     _slots[id] = slot;
@@ -130,18 +141,33 @@ final class PlayerSlotManager {
   }
 
   /// Removes slot.
+  ///
+  /// The slot object leaves the manager here, but a host may still hold it;
+  /// stamping it empty keeps that reference from reporting a session on a
+  /// slot the manager no longer knows.
   bool remove(SlotId slotId) {
-    final removed = _slots.remove(slotId) != null;
+    final slot = _slots.remove(slotId);
 
-    if (removed) {
-      _publish();
+    if (slot == null) {
+      return false;
     }
 
-    return removed;
+    slot.clear();
+
+    _publish();
+
+    return true;
   }
 
   /// Clears all slots.
+  ///
+  /// Every outgoing slot is stamped empty first: a held reference must not
+  /// keep claiming a session after the manager has let the slot go.
   void clear() {
+    for (final slot in _slots.values) {
+      slot.clear();
+    }
+
     _slots.clear();
 
     _publish();
@@ -153,7 +179,15 @@ final class PlayerSlotManager {
   }
 
   /// Disposes resources.
+  ///
+  /// The slots it lets go are stamped empty first, for the same reason as
+  /// [remove]: a held reference must not outlive the manager still claiming
+  /// a session.
   Future<void> dispose() async {
+    for (final slot in _slots.values) {
+      slot.clear();
+    }
+
     await _stateSubject.close();
 
     _slots.clear();
