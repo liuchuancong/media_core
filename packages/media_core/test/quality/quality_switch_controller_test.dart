@@ -114,6 +114,61 @@ void main() {
       expect(controller.current, low);
     });
 
+    test('a failed new open lands the rollback, and restored says so', () async {
+      final adapter = FakePlayerAdapter(id: 'fake-5');
+      final handle = _handle(adapter);
+      await handle.initialize();
+
+      final controller = QualitySwitchController(handle: handle, current: low);
+      await handle.openMedia(low.source, autoPlay: false);
+      await handle.seek(const Duration(seconds: 12));
+      await handle.setRate(1.25);
+
+      // Only the high source refuses; the low one still opens, so the
+      // rollback has somewhere to land.
+      adapter.behavior = const FakePlayerAdapterBehavior(failOpenContaining: {'high.mp4'});
+
+      final outcome = await controller.switchTo(high);
+
+      expect(outcome.result, QualitySwitchResult.failed);
+      expect(outcome.restored, isTrue); // the rollback landed
+      expect(outcome.error, isNotNull);
+      expect(controller.current, low); // the baseline stands
+      expect(adapter.openedSources.last.uri.toString(), 'https://example.com/low.mp4');
+      expect(handle.playback.position, const Duration(seconds: 12)); // the scene keeps its place
+      expect(handle.playback.rate, 1.25); // the settings came back too
+    });
+
+    test('a switch while paused comes back paused', () async {
+      final adapter = FakePlayerAdapter(id: 'fake-6');
+      final handle = _handle(adapter);
+      await handle.initialize();
+
+      final controller = QualitySwitchController(handle: handle, current: low);
+      await handle.openMedia(low.source, autoPlay: false);
+      expect(handle.playback.isPlaying, isFalse);
+
+      final outcome = await controller.switchTo(high);
+
+      expect(outcome.applied, isTrue);
+      expect(handle.playback.isPlaying, isFalse); // the pause survived the switch
+    });
+
+    test('a first switch that fails has no baseline to restore', () async {
+      final adapter = FakePlayerAdapter(id: 'fake-7');
+      final handle = _handle(adapter);
+      await handle.initialize();
+
+      final controller = QualitySwitchController(handle: handle); // no baseline recorded
+      adapter.behavior = adapter.behavior.failingOn({'open'});
+
+      final outcome = await controller.switchTo(high);
+
+      expect(outcome.result, QualitySwitchResult.failed);
+      expect(outcome.restored, isFalse); // there was nothing to roll back to
+      expect(controller.current, isNull);
+    });
+
     test('a switch before any open still moves the handle and skips the seek', () async {
       final adapter = FakePlayerAdapter(id: 'fake-4');
       final handle = _handle(adapter);
@@ -151,7 +206,11 @@ void main() {
       final candidates = QualityCandidate.fromCompositeTracks(
         [
           MediaTrack.of(uri: Uri.parse('https://example.com/v720.m4s'), kind: MediaTrackType.video, bitrate: 1_200_000),
-          MediaTrack.of(uri: Uri.parse('https://example.com/v1080.m4s'), kind: MediaTrackType.video, bitrate: 4_000_000),
+          MediaTrack.of(
+            uri: Uri.parse('https://example.com/v1080.m4s'),
+            kind: MediaTrackType.video,
+            bitrate: 4_000_000,
+          ),
         ],
         audioTracks: [MediaTrack.of(uri: Uri.parse('https://example.com/a.m4s'), kind: MediaTrackType.audio)],
       );
