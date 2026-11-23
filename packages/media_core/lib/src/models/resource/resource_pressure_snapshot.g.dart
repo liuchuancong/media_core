@@ -12,29 +12,21 @@ class _$ResourcePressureSnapshot extends ResourcePressureSnapshot {
   @override
   final DateTime timestamp;
 
-  factory _$ResourcePressureSnapshot([
-    void Function(ResourcePressureSnapshotBuilder)? updates,
-  ]) => (ResourcePressureSnapshotBuilder()..update(updates))._build();
+  factory _$ResourcePressureSnapshot([void Function(ResourcePressureSnapshotBuilder)? updates]) =>
+      (ResourcePressureSnapshotBuilder()..update(updates))._build();
 
-  _$ResourcePressureSnapshot._({
-    required this.pressure,
-    required this.timestamp,
-  }) : super._();
+  _$ResourcePressureSnapshot._({required this.pressure, required this.timestamp}) : super._();
   @override
-  ResourcePressureSnapshot rebuild(
-    void Function(ResourcePressureSnapshotBuilder) updates,
-  ) => (toBuilder()..update(updates)).build();
+  ResourcePressureSnapshot rebuild(void Function(ResourcePressureSnapshotBuilder) updates) =>
+      (toBuilder()..update(updates)).build();
 
   @override
-  ResourcePressureSnapshotBuilder toBuilder() =>
-      ResourcePressureSnapshotBuilder()..replace(this);
+  ResourcePressureSnapshotBuilder toBuilder() => ResourcePressureSnapshotBuilder()..replace(this);
 
   @override
   bool operator ==(Object other) {
     if (identical(other, this)) return true;
-    return other is ResourcePressureSnapshot &&
-        pressure == other.pressure &&
-        timestamp == other.timestamp;
+    return other is ResourcePressureSnapshot && pressure == other.pressure && timestamp == other.timestamp;
   }
 
   @override
@@ -55,9 +47,7 @@ class _$ResourcePressureSnapshot extends ResourcePressureSnapshot {
   }
 }
 
-class ResourcePressureSnapshotBuilder
-    implements
-        Builder<ResourcePressureSnapshot, ResourcePressureSnapshotBuilder> {
+class ResourcePressureSnapshotBuilder implements Builder<ResourcePressureSnapshot, ResourcePressureSnapshotBuilder> {
   _$ResourcePressureSnapshot? _$v;
 
   ResourcePressure? _pressure;
@@ -97,16 +87,8 @@ class ResourcePressureSnapshotBuilder
     final _$result =
         _$v ??
         _$ResourcePressureSnapshot._(
-          pressure: BuiltValueNullFieldError.checkNotNull(
-            pressure,
-            r'ResourcePressureSnapshot',
-            'pressure',
-          ),
-          timestamp: BuiltValueNullFieldError.checkNotNull(
-            timestamp,
-            r'ResourcePressureSnapshot',
-            'timestamp',
-          ),
+          pressure: BuiltValueNullFieldError.checkNotNull(pressure, r'ResourcePressureSnapshot', 'pressure'),
+          timestamp: BuiltValueNullFieldError.checkNotNull(timestamp, r'ResourcePressureSnapshot', 'timestamp'),
         );
     replace(_$result);
     return _$result;

@@ -13,8 +13,7 @@ part 'resource_pressure_snapshot.g.dart';
 /// - calculate pressure
 /// - update pressure
 /// - trigger actions
-abstract class ResourcePressureSnapshot
-    implements Built<ResourcePressureSnapshot, ResourcePressureSnapshotBuilder> {
+abstract class ResourcePressureSnapshot implements Built<ResourcePressureSnapshot, ResourcePressureSnapshotBuilder> {
   /// Builds a snapshot from a [updates] callback — the codegen entry.
   factory ResourcePressureSnapshot([void Function(ResourcePressureSnapshotBuilder)? updates]) =
       _$ResourcePressureSnapshot;

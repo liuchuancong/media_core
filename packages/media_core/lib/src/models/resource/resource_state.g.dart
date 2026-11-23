@@ -32,8 +32,7 @@ class _$ResourceState extends ResourceState {
     this.timestamp,
   }) : super._();
   @override
-  ResourceState rebuild(void Function(ResourceStateBuilder) updates) =>
-      (toBuilder()..update(updates)).build();
+  ResourceState rebuild(void Function(ResourceStateBuilder) updates) => (toBuilder()..update(updates)).build();
 
   @override
   ResourceStateBuilder toBuilder() => ResourceStateBuilder()..replace(this);
@@ -76,13 +75,11 @@ class _$ResourceState extends ResourceState {
   }
 }
 
-class ResourceStateBuilder
-    implements Builder<ResourceState, ResourceStateBuilder> {
+class ResourceStateBuilder implements Builder<ResourceState, ResourceStateBuilder> {
   _$ResourceState? _$v;
 
   ResourceMetricsBuilder? _metrics;
-  ResourceMetricsBuilder get metrics =>
-      _$this._metrics ??= ResourceMetricsBuilder();
+  ResourceMetricsBuilder get metrics => _$this._metrics ??= ResourceMetricsBuilder();
   set metrics(ResourceMetricsBuilder? metrics) => _$this._metrics = metrics;
 
   ResourcePressure? _pressure;
@@ -143,26 +140,10 @@ class ResourceStateBuilder
           _$v ??
           _$ResourceState._(
             metrics: metrics.build(),
-            pressure: BuiltValueNullFieldError.checkNotNull(
-              pressure,
-              r'ResourceState',
-              'pressure',
-            ),
-            enabled: BuiltValueNullFieldError.checkNotNull(
-              enabled,
-              r'ResourceState',
-              'enabled',
-            ),
-            releasing: BuiltValueNullFieldError.checkNotNull(
-              releasing,
-              r'ResourceState',
-              'releasing',
-            ),
-            degraded: BuiltValueNullFieldError.checkNotNull(
-              degraded,
-              r'ResourceState',
-              'degraded',
-            ),
+            pressure: BuiltValueNullFieldError.checkNotNull(pressure, r'ResourceState', 'pressure'),
+            enabled: BuiltValueNullFieldError.checkNotNull(enabled, r'ResourceState', 'enabled'),
+            releasing: BuiltValueNullFieldError.checkNotNull(releasing, r'ResourceState', 'releasing'),
+            degraded: BuiltValueNullFieldError.checkNotNull(degraded, r'ResourceState', 'degraded'),
             timestamp: timestamp,
           );
     } catch (_) {
@@ -171,11 +152,7 @@ class ResourceStateBuilder
         _$failedField = 'metrics';
         metrics.build();
       } catch (e) {
-        throw BuiltValueNestedFieldError(
-          r'ResourceState',
-          _$failedField,
-          e.toString(),
-        );
+        throw BuiltValueNestedFieldError(r'ResourceState', _$failedField, e.toString());
       }
       rethrow;
     }

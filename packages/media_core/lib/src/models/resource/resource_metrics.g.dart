@@ -38,8 +38,7 @@ class _$ResourceMetrics extends ResourceMetrics {
     this.timestamp,
   }) : super._();
   @override
-  ResourceMetrics rebuild(void Function(ResourceMetricsBuilder) updates) =>
-      (toBuilder()..update(updates)).build();
+  ResourceMetrics rebuild(void Function(ResourceMetricsBuilder) updates) => (toBuilder()..update(updates)).build();
 
   @override
   ResourceMetricsBuilder toBuilder() => ResourceMetricsBuilder()..replace(this);
@@ -88,8 +87,7 @@ class _$ResourceMetrics extends ResourceMetrics {
   }
 }
 
-class ResourceMetricsBuilder
-    implements Builder<ResourceMetrics, ResourceMetricsBuilder> {
+class ResourceMetricsBuilder implements Builder<ResourceMetrics, ResourceMetricsBuilder> {
   _$ResourceMetrics? _$v;
 
   int? _decoderCount;
@@ -98,8 +96,7 @@ class ResourceMetricsBuilder
 
   int? _hardwareDecoderCount;
   int? get hardwareDecoderCount => _$this._hardwareDecoderCount;
-  set hardwareDecoderCount(int? hardwareDecoderCount) =>
-      _$this._hardwareDecoderCount = hardwareDecoderCount;
+  set hardwareDecoderCount(int? hardwareDecoderCount) => _$this._hardwareDecoderCount = hardwareDecoderCount;
 
   int? _memoryBytes;
   int? get memoryBytes => _$this._memoryBytes;
@@ -107,18 +104,15 @@ class ResourceMetricsBuilder
 
   double? _bandwidthMbps;
   double? get bandwidthMbps => _$this._bandwidthMbps;
-  set bandwidthMbps(double? bandwidthMbps) =>
-      _$this._bandwidthMbps = bandwidthMbps;
+  set bandwidthMbps(double? bandwidthMbps) => _$this._bandwidthMbps = bandwidthMbps;
 
   int? _activePlayers;
   int? get activePlayers => _$this._activePlayers;
-  set activePlayers(int? activePlayers) =>
-      _$this._activePlayers = activePlayers;
+  set activePlayers(int? activePlayers) => _$this._activePlayers = activePlayers;
 
   int? _preloadingPlayers;
   int? get preloadingPlayers => _$this._preloadingPlayers;
-  set preloadingPlayers(int? preloadingPlayers) =>
-      _$this._preloadingPlayers = preloadingPlayers;
+  set preloadingPlayers(int? preloadingPlayers) => _$this._preloadingPlayers = preloadingPlayers;
 
   String? _thermalState;
   String? get thermalState => _$this._thermalState;
@@ -165,41 +159,21 @@ class ResourceMetricsBuilder
     final _$result =
         _$v ??
         _$ResourceMetrics._(
-          decoderCount: BuiltValueNullFieldError.checkNotNull(
-            decoderCount,
-            r'ResourceMetrics',
-            'decoderCount',
-          ),
+          decoderCount: BuiltValueNullFieldError.checkNotNull(decoderCount, r'ResourceMetrics', 'decoderCount'),
           hardwareDecoderCount: BuiltValueNullFieldError.checkNotNull(
             hardwareDecoderCount,
             r'ResourceMetrics',
             'hardwareDecoderCount',
           ),
-          memoryBytes: BuiltValueNullFieldError.checkNotNull(
-            memoryBytes,
-            r'ResourceMetrics',
-            'memoryBytes',
-          ),
-          bandwidthMbps: BuiltValueNullFieldError.checkNotNull(
-            bandwidthMbps,
-            r'ResourceMetrics',
-            'bandwidthMbps',
-          ),
-          activePlayers: BuiltValueNullFieldError.checkNotNull(
-            activePlayers,
-            r'ResourceMetrics',
-            'activePlayers',
-          ),
+          memoryBytes: BuiltValueNullFieldError.checkNotNull(memoryBytes, r'ResourceMetrics', 'memoryBytes'),
+          bandwidthMbps: BuiltValueNullFieldError.checkNotNull(bandwidthMbps, r'ResourceMetrics', 'bandwidthMbps'),
+          activePlayers: BuiltValueNullFieldError.checkNotNull(activePlayers, r'ResourceMetrics', 'activePlayers'),
           preloadingPlayers: BuiltValueNullFieldError.checkNotNull(
             preloadingPlayers,
             r'ResourceMetrics',
             'preloadingPlayers',
           ),
-          thermalState: BuiltValueNullFieldError.checkNotNull(
-            thermalState,
-            r'ResourceMetrics',
-            'thermalState',
-          ),
+          thermalState: BuiltValueNullFieldError.checkNotNull(thermalState, r'ResourceMetrics', 'thermalState'),
           timestamp: timestamp,
         );
     replace(_$result);

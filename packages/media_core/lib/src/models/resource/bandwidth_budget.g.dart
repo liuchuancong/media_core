@@ -26,8 +26,7 @@ class _$BandwidthBudget extends BandwidthBudget {
     required this.enabled,
   }) : super._();
   @override
-  BandwidthBudget rebuild(void Function(BandwidthBudgetBuilder) updates) =>
-      (toBuilder()..update(updates)).build();
+  BandwidthBudget rebuild(void Function(BandwidthBudgetBuilder) updates) => (toBuilder()..update(updates)).build();
 
   @override
   BandwidthBudgetBuilder toBuilder() => BandwidthBudgetBuilder()..replace(this);
@@ -64,8 +63,7 @@ class _$BandwidthBudget extends BandwidthBudget {
   }
 }
 
-class BandwidthBudgetBuilder
-    implements Builder<BandwidthBudget, BandwidthBudgetBuilder> {
+class BandwidthBudgetBuilder implements Builder<BandwidthBudget, BandwidthBudgetBuilder> {
   _$BandwidthBudget? _$v;
 
   double? _maxMbps;
@@ -117,26 +115,10 @@ class BandwidthBudgetBuilder
     final _$result =
         _$v ??
         _$BandwidthBudget._(
-          maxMbps: BuiltValueNullFieldError.checkNotNull(
-            maxMbps,
-            r'BandwidthBudget',
-            'maxMbps',
-          ),
-          warningMbps: BuiltValueNullFieldError.checkNotNull(
-            warningMbps,
-            r'BandwidthBudget',
-            'warningMbps',
-          ),
-          criticalMbps: BuiltValueNullFieldError.checkNotNull(
-            criticalMbps,
-            r'BandwidthBudget',
-            'criticalMbps',
-          ),
-          enabled: BuiltValueNullFieldError.checkNotNull(
-            enabled,
-            r'BandwidthBudget',
-            'enabled',
-          ),
+          maxMbps: BuiltValueNullFieldError.checkNotNull(maxMbps, r'BandwidthBudget', 'maxMbps'),
+          warningMbps: BuiltValueNullFieldError.checkNotNull(warningMbps, r'BandwidthBudget', 'warningMbps'),
+          criticalMbps: BuiltValueNullFieldError.checkNotNull(criticalMbps, r'BandwidthBudget', 'criticalMbps'),
+          enabled: BuiltValueNullFieldError.checkNotNull(enabled, r'BandwidthBudget', 'enabled'),
         );
     replace(_$result);
     return _$result;

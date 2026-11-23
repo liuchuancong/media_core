@@ -1,4 +1,3 @@
-
 /// Represents resource pressure level.
 ///
 /// [ResourcePressure] is a unified resource

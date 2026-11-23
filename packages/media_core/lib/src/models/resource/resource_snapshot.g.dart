@@ -12,26 +12,20 @@ class _$ResourceSnapshot extends ResourceSnapshot {
   @override
   final DateTime createdAt;
 
-  factory _$ResourceSnapshot([
-    void Function(ResourceSnapshotBuilder)? updates,
-  ]) => (ResourceSnapshotBuilder()..update(updates))._build();
+  factory _$ResourceSnapshot([void Function(ResourceSnapshotBuilder)? updates]) =>
+      (ResourceSnapshotBuilder()..update(updates))._build();
 
-  _$ResourceSnapshot._({required this.state, required this.createdAt})
-    : super._();
+  _$ResourceSnapshot._({required this.state, required this.createdAt}) : super._();
   @override
-  ResourceSnapshot rebuild(void Function(ResourceSnapshotBuilder) updates) =>
-      (toBuilder()..update(updates)).build();
+  ResourceSnapshot rebuild(void Function(ResourceSnapshotBuilder) updates) => (toBuilder()..update(updates)).build();
 
   @override
-  ResourceSnapshotBuilder toBuilder() =>
-      ResourceSnapshotBuilder()..replace(this);
+  ResourceSnapshotBuilder toBuilder() => ResourceSnapshotBuilder()..replace(this);
 
   @override
   bool operator ==(Object other) {
     if (identical(other, this)) return true;
-    return other is ResourceSnapshot &&
-        state == other.state &&
-        createdAt == other.createdAt;
+    return other is ResourceSnapshot && state == other.state && createdAt == other.createdAt;
   }
 
   @override
@@ -52,8 +46,7 @@ class _$ResourceSnapshot extends ResourceSnapshot {
   }
 }
 
-class ResourceSnapshotBuilder
-    implements Builder<ResourceSnapshot, ResourceSnapshotBuilder> {
+class ResourceSnapshotBuilder implements Builder<ResourceSnapshot, ResourceSnapshotBuilder> {
   _$ResourceSnapshot? _$v;
 
   ResourceStateBuilder? _state;
@@ -96,11 +89,7 @@ class ResourceSnapshotBuilder
           _$v ??
           _$ResourceSnapshot._(
             state: state.build(),
-            createdAt: BuiltValueNullFieldError.checkNotNull(
-              createdAt,
-              r'ResourceSnapshot',
-              'createdAt',
-            ),
+            createdAt: BuiltValueNullFieldError.checkNotNull(createdAt, r'ResourceSnapshot', 'createdAt'),
           );
     } catch (_) {
       late String _$failedField;
@@ -108,11 +97,7 @@ class ResourceSnapshotBuilder
         _$failedField = 'state';
         state.build();
       } catch (e) {
-        throw BuiltValueNestedFieldError(
-          r'ResourceSnapshot',
-          _$failedField,
-          e.toString(),
-        );
+        throw BuiltValueNestedFieldError(r'ResourceSnapshot', _$failedField, e.toString());
       }
       rethrow;
     }
