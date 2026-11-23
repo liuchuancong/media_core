@@ -21,6 +21,9 @@ class _FakeBackend implements MediaCastBackend {
   final List<String> calls = <String>[];
   CastPosition? Function(CastDevice device)? positionReader;
 
+  /// When set, setMedia throws — a receiver that refuses the item.
+  bool failSetMedia = false;
+
   CastPosition nextPosition = const CastPosition(
     position: Duration(seconds: 30),
     duration: Duration(minutes: 10),
@@ -45,6 +48,9 @@ class _FakeBackend implements MediaCastBackend {
   @override
   Future<void> setMedia(CastDevice device, CastMedia media) async {
     calls.add('setMedia:${device.id}');
+    if (failSetMedia) {
+      throw const CastException('receiver refused the item');
+    }
   }
 
   @override
@@ -224,6 +230,117 @@ void main() {
       expect(controller.isCasting, isFalse);
       expect(controller.devices.map((d) => d.id), contains(_tv.id));
       expect(backend.calls, contains('stop:${_tv.id}'));
+    });
+  });
+
+  group('stale round trips', () {
+    test('a late playhead answer cannot resurrect a stopped session', () async {
+      await controller.cast(_tv, _media);
+      backend
+        ..positionGate = Completer<void>()
+        ..nextPosition = const CastPosition(
+          position: Duration(seconds: 40),
+          duration: Duration(minutes: 10),
+          transportState: CastTransportState.playing,
+        );
+
+      final stale = controller.refresh(); // the round trip is in flight
+      await controller.stopCasting(); // the session ends before it answers
+
+      backend.positionGate!.complete();
+      await stale;
+
+      expect(controller.transportState, CastTransportState.noMedia); // not playing
+      expect(controller.position.position, Duration.zero); // the late reading never landed
+    });
+
+    test('a late playhead failure cannot gray out a session that already ended', () async {
+      await controller.cast(_tv, _media);
+      backend
+        ..positionGate = Completer<void>()
+        ..positionReader = (_) => throw const CastException('late timeout');
+
+      final stale = controller.refresh();
+      await controller.stopCasting();
+
+      backend.positionGate!.complete();
+      await stale;
+
+      expect(controller.transportState, CastTransportState.noMedia); // the failure was dropped too
+    });
+
+    test('the old device’s late answer is discarded after a switch', () async {
+      await controller.cast(_tv, _media);
+      backend
+        ..positionGate = Completer<void>()
+        ..positionReader = (device) => device.id == _tv.id
+            ? const CastPosition(
+                position: Duration(seconds: 40),
+                duration: Duration(minutes: 10),
+                transportState: CastTransportState.playing,
+              )
+            : const CastPosition(
+                position: Duration(seconds: 70),
+                duration: Duration(minutes: 12),
+                transportState: CastTransportState.playing,
+              );
+
+      final stale = controller.refresh(); // polls the tv, blocked on the gate
+      final switching = controller.cast(_other, _media); // its own read waits on the same gate
+
+      backend.positionGate!.complete();
+      await stale;
+      await switching;
+      backend.positionGate = null;
+
+      expect(controller.device!.id, _other.id);
+      expect(controller.position.position, const Duration(seconds: 70)); // the tv's answer never landed
+    });
+  });
+
+  group('a refused cast', () {
+    test('reports no session, not a loaded one', () async {
+      backend.failSetMedia = true;
+
+      await expectLater(controller.cast(_tv, _media), throwsA(isA<CastException>()));
+
+      expect(controller.isCasting, isFalse);
+      expect(controller.device, isNull);
+      expect(controller.media, isNull);
+      expect(controller.transportState, CastTransportState.noMedia); // stopped would claim a loaded item
+
+      await controller.stopCasting(); // a no-op, and it must not throw
+    });
+  });
+
+  group('faults', () {
+    test('a fault bound to the active device grays the state out', () async {
+      await controller.cast(_tv, _media);
+
+      backend.eventSink.add(const CastFault(deviceId: 'uuid:tv-1', message: 'socket died'));
+      await Future<void>.delayed(Duration.zero);
+
+      expect(controller.transportState, CastTransportState.unknown);
+    });
+
+    test('a fault for another device changes nothing', () async {
+      await controller.cast(_tv, _media);
+
+      backend.eventSink.add(const CastFault(deviceId: 'uuid:tv-2', message: 'socket died'));
+      await Future<void>.delayed(Duration.zero);
+
+      expect(controller.transportState, CastTransportState.playing);
+    });
+  });
+
+  group('the transport vocabulary', () {
+    test('keeps unknown apart from no media, and resume to paused or stopped', () {
+      expect(CastTransportState.unknown.isKnown, isFalse);
+      expect(CastTransportState.noMedia.isKnown, isTrue);
+      expect(CastTransportState.paused.canResume, isTrue);
+      expect(CastTransportState.stopped.canResume, isTrue);
+      expect(CastTransportState.playing.canResume, isFalse);
+      expect(CastTransportState.playing.isPlaying, isTrue);
     });
   });
 

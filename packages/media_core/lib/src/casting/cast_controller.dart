@@ -141,10 +141,12 @@ final class CastController extends ChangeNotifier {
       // A device that refused the media is not casting: leaving the fields
       // set would report an active session (and stopCasting might later stop
       // a device that never loaded anything) for a transport state that
-      // exists only in this controller.
+      // exists only in this controller. The state falls back to noMedia —
+      // a refused cast holds nothing, and stopped would claim a loaded item
+      // the receiver never accepted.
       _device = null;
       _media = null;
-      _state = CastTransportState.stopped;
+      _state = CastTransportState.noMedia;
       notifyListeners();
 
       rethrow;
@@ -210,11 +212,7 @@ final class CastController extends ChangeNotifier {
     _position = const CastPosition.unknown();
     _stopTicker();
 
-    MediaCoreLog.info(
-      LogCategory.diagnostics,
-      'casting stopped',
-      fields: <String, Object?>{'device': target.id},
-    );
+    MediaCoreLog.info(LogCategory.diagnostics, 'casting stopped', fields: <String, Object?>{'device': target.id});
 
     notifyListeners();
   }
@@ -225,23 +223,37 @@ final class CastController extends ChangeNotifier {
   /// keeps the last position: the UI must be able to tell "the TV
   /// said it stopped" from "the TV did not answer", and overwriting
   /// the last good position with zero is how a progress bar lies.
+  ///
+  /// Both outcomes are dropped when the session they polled for is no
+  /// longer the current one: `backend.position` is a network round trip,
+  /// and stopCasting, a lost device or a switch to another receiver can
+  /// all land while it is in flight. A late answer — or a late failure —
+  /// must not resurrect a session that already ended, any more than it
+  /// may overwrite a newer reading.
   Future<void> refresh() async {
     final target = _device;
     if (target == null) {
       return;
     }
+
+    CastPosition? read;
     try {
-      final read = await backend.position(target);
-      _position = read;
-      _state = read.transportState == CastTransportState.unknown ? _state : read.transportState;
+      read = await backend.position(target);
     } on CastException catch (error) {
       MediaCoreLog.warning(LogCategory.diagnostics, 'cast state refresh failed', error: error);
+    }
 
+    if (_disposed || _device == null || _device!.id != target.id) {
+      return;
+    }
+
+    if (read != null) {
+      _position = read;
+      _state = read.transportState == CastTransportState.unknown ? _state : read.transportState;
+    } else {
       _state = CastTransportState.unknown;
     }
-    if (!_disposed) {
-      notifyListeners();
-    }
+    notifyListeners();
   }
 
   /// Releases the controller; the backend survives for other users.
