@@ -49,6 +49,10 @@ final class PreloadManager {
 
     if (existing != null) {
       _scheduler.remove(existing);
+      // The superseded task leaves the ledger here; stamp it cancelled so a
+      // host still holding it sees a finished request instead of one stuck
+      // in pending forever.
+      existing.cancel();
       total = currentMetrics.total;
     }
 
@@ -67,9 +71,17 @@ final class PreloadManager {
   }
 
   /// Marks [task] as successfully completed and drops it from the ledger.
+  ///
+  /// Only a task the ledger still tracks moves the counters: a task that was
+  /// superseded by a re-add, or one this manager never knew, gets its
+  /// terminal stamp but no count — otherwise completed, failed and cancelled
+  /// could outgrow [PreloadMetrics.total] and push the success rate past 1.
   void complete(PreloadTask task) {
     task.complete();
-    _forget(task);
+
+    if (!_forget(task)) {
+      return;
+    }
 
     _updateMetrics(completed: currentMetrics.completed + 1);
 
@@ -77,9 +89,14 @@ final class PreloadManager {
   }
 
   /// Marks [task] as failed and drops it from the ledger.
+  ///
+  /// Counting follows the same tracked-only rule as [complete].
   void fail(PreloadTask task) {
     task.fail();
-    _forget(task);
+
+    if (!_forget(task)) {
+      return;
+    }
 
     _updateMetrics(failed: currentMetrics.failed + 1);
 
@@ -87,9 +104,14 @@ final class PreloadManager {
   }
 
   /// Marks [task] as cancelled and drops it from the ledger.
+  ///
+  /// Counting follows the same tracked-only rule as [complete].
   void cancel(PreloadTask task) {
     task.cancel();
-    _forget(task);
+
+    if (!_forget(task)) {
+      return;
+    }
 
     _updateMetrics(cancelled: currentMetrics.cancelled + 1);
 
@@ -98,12 +120,17 @@ final class PreloadManager {
 
   /// Drops a finished task from the open-preload ledger.
   ///
+  /// Returns whether the task was actually tracked: an untracked task (never
+  /// added, or already superseded by a re-add) leaves the counters alone.
+  ///
   /// [_reportMemory] multiplies the open count by a per-stream estimate, so a
   /// task left behind after it completed, failed or was cancelled keeps
   /// claiming memory nobody holds — and the shared account is what other
   /// modules read when they decide whether to shed work.
-  void _forget(PreloadTask task) {
+  bool _forget(PreloadTask task) {
+    final before = _tasks.length;
     _tasks.removeWhere((_, candidate) => identical(candidate, task));
+    return _tasks.length != before;
   }
 
   /// Reports the preloads still open.
