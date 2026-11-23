@@ -21,16 +21,18 @@ final class QualityFallbackState extends Equatable {
   /// missing or malformed entries by falling back to idle defaults.
   factory QualityFallbackState.fromMap(Map<String, dynamic> map) {
     final Object? candidatesValue = map['candidates'];
+    final Object? attemptValue = map['attempt'];
+    final Object? currentQualityValue = map['currentQuality'];
 
     return QualityFallbackState(
-      currentQuality: map['currentQuality'] as String?,
+      currentQuality: currentQualityValue is String? ? currentQualityValue : null,
       candidates: candidatesValue is List
           ? List<String>.unmodifiable(candidatesValue.whereType<String>())
           : const <String>[],
-      attempt: (map['attempt'] as num?)?.toInt() ?? 0,
-      active: map['active'] as bool? ?? false,
-      completed: map['completed'] as bool? ?? false,
-      exhausted: map['exhausted'] as bool? ?? false,
+      attempt: attemptValue is num ? attemptValue.toInt() : 0,
+      active: map['active'] is bool && map['active'] as bool,
+      completed: map['completed'] is bool && map['completed'] as bool,
+      exhausted: map['exhausted'] is bool && map['exhausted'] as bool,
     );
   }
 
@@ -114,14 +116,19 @@ final class QualityFallbackState extends Equatable {
     );
   }
 
-  /// Records the current attempt as failed, deactivating the lifecycle and
-  /// marking [exhausted] when no candidate is left to try.
+  /// Records the current attempt as failed, marking [exhausted] when no
+  /// candidate is left; the state stays active so the caller can advance to
+  /// the next quality.
   QualityFallbackState markFailed() {
+    // A failed attempt must not deactivate the state machine: the caller
+    // immediately asks nextQuality to advance. Marking the state inactive
+    // here would make select() a no-op and the same quality would be handed
+    // back forever.
     return QualityFallbackState(
       currentQuality: currentQuality,
       candidates: candidates,
       attempt: attempt,
-      active: false,
+      active: active,
       completed: false,
       exhausted: candidates.isEmpty,
     );

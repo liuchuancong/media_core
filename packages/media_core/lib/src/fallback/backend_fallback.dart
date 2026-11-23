@@ -47,7 +47,13 @@ final class BackendFallback {
     final backend = _state.nextBackend;
 
     if (backend == null) {
-      _state = _state.exhaust();
+      // A run that already ended — completed, spent, or never started — has
+      // no pool to drain: exhausting it would overwrite the success record
+      // with a dead-end marker. Only a live run whose pool ran dry is spent.
+      if (_state.active) {
+        _state = _state.exhaust();
+      }
+
       return null;
     }
 
