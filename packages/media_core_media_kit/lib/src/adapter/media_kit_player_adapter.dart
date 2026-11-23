@@ -211,6 +211,11 @@ final class MediaKitPlayerAdapter extends PlayerAdapterBase implements PlayerVid
   /// actually wrote some. See [_resetCompositeSideChannels].
   bool _compositeSideChannelsUsed = false;
 
+  /// Retires the previous attach's track verifier: every attach and every
+  /// side-channel reset advances it, and a watcher whose generation no
+  /// longer matches stops where it stands. See [_verifyExternalAudioTrack].
+  int _compositeAttachGeneration = 0;
+
   bool _playingNow = false;
   bool _bufferingNow = false;
   bool _hasOpened = false;
@@ -392,9 +397,7 @@ final class MediaKitPlayerAdapter extends PlayerAdapterBase implements PlayerVid
       // A key the caller named is theirs, not a default's: the live-open
       // table leaves anything written by name alone.
       _hostOptionKeys.addAll(stashed.map((option) => option.key));
-      await Future.wait(<Future<bool>>[
-        for (final EngineOption option in stashed) _applyNativeOption(option),
-      ]);
+      await Future.wait(<Future<bool>>[for (final EngineOption option in stashed) _applyNativeOption(option)]);
     }
   }
 
@@ -511,6 +514,7 @@ final class MediaKitPlayerAdapter extends PlayerAdapterBase implements PlayerVid
   /// that never used the side channel pay nothing.
   Future<void> _resetCompositeSideChannels() async {
     _compositeSideChannelsUsed = false;
+    _compositeAttachGeneration++;
 
     await Future.wait(<Future<bool>>[
       _runNativeCommand(<String>['change-list', 'audio-files', 'clr', '']),
@@ -561,7 +565,11 @@ final class MediaKitPlayerAdapter extends PlayerAdapterBase implements PlayerVid
     _positionThrottle.reset();
     _hasOpened = true;
 
-    MediaCoreLog.info(LogCategory.player, 'opened source', fields: <String, Object?>{'uri': source.uri.toString(), 'live': _liveSource});
+    MediaCoreLog.info(
+      LogCategory.player,
+      'opened source',
+      fields: <String, Object?>{'uri': source.uri.toString(), 'live': _liveSource},
+    );
 
     if (audioOnly) {
       await _applyAudioOnly(true);
@@ -593,6 +601,7 @@ final class MediaKitPlayerAdapter extends PlayerAdapterBase implements PlayerVid
     final videoEntry = timeline.primary;
 
     final primaryUri = composite.primaryVideo?.uri ?? composite.primaryAudio?.uri;
+    final generation = ++_compositeAttachGeneration;
     var firstAudio = true;
     for (final track in composite.audioTracks) {
       if (track.uri == primaryUri) continue; // already the open() target
@@ -617,6 +626,7 @@ final class MediaKitPlayerAdapter extends PlayerAdapterBase implements PlayerVid
       _compositeSideChannelsUsed = true;
       await _applyTrackNetworkHeaders(native, track.headers?.values ?? const <String, String>{});
       await _sideChannelAppend(native, 'audio-files', url, track);
+      unawaited(_verifyExternalAudioTrack(native, url, generation));
     }
 
     // Subtitles ride the same side channel. mpv's `sub-files` takes file
@@ -749,6 +759,69 @@ final class MediaKitPlayerAdapter extends PlayerAdapterBase implements PlayerVid
         );
       }
     }
+  }
+
+  /// Watches mpv's track list for the external audio the side channel was
+  /// just handed, and names it when the engine left it unselected.
+  ///
+  /// An `audio-files` append mpv cannot fetch — a 403 on a signed URL, a
+  /// referer it refused — leaves no trace in the track list and no error on
+  /// any Dart path: the video plays and the audio is simply gone, which is
+  /// the one outcome this composite model exists to keep loud. So the
+  /// watcher polls for the track the append named: it appears and rides the
+  /// selection, or the log says so with the URL. Fire-and-forget — the open
+  /// path never waits on it — and a newer attach or a side-channel reset
+  /// retires it through the generation.
+  Future<void> _verifyExternalAudioTrack(dynamic native, String url, int generation) async {
+    const attempts = 32;
+    const pause = Duration(milliseconds: 250);
+    for (var i = 0; i < attempts; i++) {
+      await Future<void>.delayed(pause);
+      if (generation != _compositeAttachGeneration || _player == null) return;
+      final entry = await _externalAudioEntry(native);
+      if (entry == null) continue;
+      final (index, id, selected) = entry;
+      if (selected == 'true') return;
+      await _setNativeProperty('aid', id);
+      final now = await _readNativeProperty('track-list/$index/selected');
+      if (now == 'true') {
+        MediaCoreLog.info(
+          LogCategory.renderer,
+          'the composite audio was attached but left unselected; aid named',
+          fields: <String, Object?>{'url': url, 'aid': id},
+        );
+      } else {
+        MediaCoreLog.error(
+          LogCategory.renderer,
+          'the composite audio stayed unselected after naming aid $id',
+          fields: <String, Object?>{'url': url, 'selected': now},
+        );
+      }
+      return;
+    }
+    MediaCoreLog.error(
+      LogCategory.renderer,
+      'the composite audio never became a playable track; the video plays '
+      'silent. The side-channel fetch failed below mpv — check the URL and '
+      'the headers it was handed',
+      fields: <String, Object?>{'url': url},
+    );
+  }
+
+  /// The first audio track in mpv's list that came from the side channel:
+  /// its index in the list, its id and whether it is selected — null while
+  /// the demuxer has not opened it yet.
+  Future<(int, String, String)?> _externalAudioEntry(dynamic native) async {
+    final count = int.tryParse(await _readNativeProperty('track-list/count') ?? '');
+    if (count == null || count <= 0) return null;
+    for (var i = 0; i < count; i++) {
+      if (await _readNativeProperty('track-list/$i/type') != 'audio') continue;
+      if (await _readNativeProperty('track-list/$i/external') != 'true') continue;
+      final id = await _readNativeProperty('track-list/$i/id') ?? '';
+      final selected = await _readNativeProperty('track-list/$i/selected') ?? 'false';
+      return (i, id, selected);
+    }
+    return null;
   }
 
   @override
@@ -944,11 +1017,7 @@ final class MediaKitPlayerAdapter extends PlayerAdapterBase implements PlayerVid
       final current = p.state.audioDevice.name;
       return <PlayerAudioDevice>[
         for (final device in p.state.audioDevices)
-          PlayerAudioDevice(
-            name: device.name,
-            description: device.description,
-            selected: device.name == current,
-          ),
+          PlayerAudioDevice(name: device.name, description: device.description, selected: device.name == current),
       ];
     } on Object catch (error) {
       MediaCoreLog.warning(LogCategory.audio, 'listAudioDevices failed: $error', error: error);
@@ -1076,8 +1145,9 @@ final class MediaKitPlayerAdapter extends PlayerAdapterBase implements PlayerVid
           // loudness observer below.
           // ignore: avoid_dynamic_calls
           (native as dynamic).observeProperty?.call(property, (dynamic value) async {
-            _onNativeFrameSignal(property, value?.toString() ?? '');
-          }) as Future<void>?;
+                _onNativeFrameSignal(property, value?.toString() ?? '');
+              })
+              as Future<void>?;
       unawaited(
         observation?.catchError((Object error, StackTrace stackTrace) {
           MediaCoreLog.warning(
@@ -1156,8 +1226,9 @@ final class MediaKitPlayerAdapter extends PlayerAdapterBase implements PlayerVid
           // frame-heartbeat observer above.
           // ignore: avoid_dynamic_calls
           (native as dynamic).observeProperty?.call('af-metadata', (dynamic value) async {
-            _onLoudnessMetadata(value?.toString() ?? '');
-          }) as Future<void>?;
+                _onLoudnessMetadata(value?.toString() ?? '');
+              })
+              as Future<void>?;
       unawaited(
         observation?.catchError((Object error, StackTrace stackTrace) {
           MediaCoreLog.warning(
