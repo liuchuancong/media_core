@@ -1,5 +1,6 @@
 import 'package:json_annotation/json_annotation.dart';
 import 'package:media_core/src/operation/operation_context.dart';
+import 'package:media_core/src/task/definition/task_context.dart';
 import 'package:media_core/src/task/definition/task_state.dart';
 import 'package:media_core/src/task/descriptor/task_id.dart';
 import 'package:media_core/src/task/descriptor/task_priority.dart';
@@ -51,6 +52,22 @@ class TaskPriorityJsonConverter extends JsonConverter<TaskPriority, int> {
 
   @override
   int toJson(TaskPriority object) => object.toJson();
+}
+
+/// Converts [TaskContext] to and from its JSON map for generated code.
+///
+/// Without this converter the generator emits the context instance itself
+/// instead of its map form, and `jsonEncode(task.toJson())` fails whenever a
+/// context is attached.
+class TaskContextJsonConverter extends JsonConverter<TaskContext, Map<String, dynamic>> {
+  /// Creates the task context converter.
+  const TaskContextJsonConverter();
+
+  @override
+  TaskContext fromJson(Map<String, dynamic> json) => TaskContext.fromJson(json);
+
+  @override
+  Map<String, dynamic> toJson(TaskContext object) => object.toJson();
 }
 
 /// Converts [OperationContext] to and from its JSON map for generated code.

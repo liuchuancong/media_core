@@ -21,7 +21,7 @@ mixin _$PlayerTask {
 @TaskTypeJsonConverter() TaskType get type;/// Current lifecycle state.
 @TaskStateJsonConverter() TaskState get state;/// Scheduling priority.
 @TaskPriorityJsonConverter() TaskPriority get priority;/// Task-specific execution context.
- TaskContext? get context;/// Operation context associated with this task.
+@TaskContextJsonConverter() TaskContext? get context;/// Operation context associated with this task.
 ///
 /// The task may carry operation-level identity, but it does not own
 /// operation lifecycle management.
@@ -75,7 +75,7 @@ abstract mixin class $PlayerTaskCopyWith<$Res>  {
   factory $PlayerTaskCopyWith(PlayerTask value, $Res Function(PlayerTask) _then) = _$PlayerTaskCopyWithImpl;
 @useResult
 $Res call({
-@TaskIdJsonConverter() TaskId id,@TaskTypeJsonConverter() TaskType type,@TaskStateJsonConverter() TaskState state,@TaskPriorityJsonConverter() TaskPriority priority, TaskContext? context,@OperationContextJsonConverter() OperationContext? operationContext,@PlayerIdJsonConverter() PlayerId? playerId,@RequestIdJsonConverter() RequestId? requestId,@GenerationIdJsonConverter() GenerationId? generationId, DateTime? createdAt, DateTime? queuedAt, DateTime? startedAt, DateTime? completedAt, Object? error, Object? result
+@TaskIdJsonConverter() TaskId id,@TaskTypeJsonConverter() TaskType type,@TaskStateJsonConverter() TaskState state,@TaskPriorityJsonConverter() TaskPriority priority,@TaskContextJsonConverter() TaskContext? context,@OperationContextJsonConverter() OperationContext? operationContext,@PlayerIdJsonConverter() PlayerId? playerId,@RequestIdJsonConverter() RequestId? requestId,@GenerationIdJsonConverter() GenerationId? generationId, DateTime? createdAt, DateTime? queuedAt, DateTime? startedAt, DateTime? completedAt, Object? error, Object? result
 });
 
 
@@ -204,7 +204,7 @@ return $default(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function(@TaskIdJsonConverter()  TaskId id, @TaskTypeJsonConverter()  TaskType type, @TaskStateJsonConverter()  TaskState state, @TaskPriorityJsonConverter()  TaskPriority priority,  TaskContext? context, @OperationContextJsonConverter()  OperationContext? operationContext, @PlayerIdJsonConverter()  PlayerId? playerId, @RequestIdJsonConverter()  RequestId? requestId, @GenerationIdJsonConverter()  GenerationId? generationId,  DateTime? createdAt,  DateTime? queuedAt,  DateTime? startedAt,  DateTime? completedAt,  Object? error,  Object? result)?  $default,{required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function(@TaskIdJsonConverter()  TaskId id, @TaskTypeJsonConverter()  TaskType type, @TaskStateJsonConverter()  TaskState state, @TaskPriorityJsonConverter()  TaskPriority priority, @TaskContextJsonConverter()  TaskContext? context, @OperationContextJsonConverter()  OperationContext? operationContext, @PlayerIdJsonConverter()  PlayerId? playerId, @RequestIdJsonConverter()  RequestId? requestId, @GenerationIdJsonConverter()  GenerationId? generationId,  DateTime? createdAt,  DateTime? queuedAt,  DateTime? startedAt,  DateTime? completedAt,  Object? error,  Object? result)?  $default,{required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case _PlayerTask() when $default != null:
 return $default(_that.id,_that.type,_that.state,_that.priority,_that.context,_that.operationContext,_that.playerId,_that.requestId,_that.generationId,_that.createdAt,_that.queuedAt,_that.startedAt,_that.completedAt,_that.error,_that.result);case _:
@@ -225,7 +225,7 @@ return $default(_that.id,_that.type,_that.state,_that.priority,_that.context,_th
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function(@TaskIdJsonConverter()  TaskId id, @TaskTypeJsonConverter()  TaskType type, @TaskStateJsonConverter()  TaskState state, @TaskPriorityJsonConverter()  TaskPriority priority,  TaskContext? context, @OperationContextJsonConverter()  OperationContext? operationContext, @PlayerIdJsonConverter()  PlayerId? playerId, @RequestIdJsonConverter()  RequestId? requestId, @GenerationIdJsonConverter()  GenerationId? generationId,  DateTime? createdAt,  DateTime? queuedAt,  DateTime? startedAt,  DateTime? completedAt,  Object? error,  Object? result)  $default,) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function(@TaskIdJsonConverter()  TaskId id, @TaskTypeJsonConverter()  TaskType type, @TaskStateJsonConverter()  TaskState state, @TaskPriorityJsonConverter()  TaskPriority priority, @TaskContextJsonConverter()  TaskContext? context, @OperationContextJsonConverter()  OperationContext? operationContext, @PlayerIdJsonConverter()  PlayerId? playerId, @RequestIdJsonConverter()  RequestId? requestId, @GenerationIdJsonConverter()  GenerationId? generationId,  DateTime? createdAt,  DateTime? queuedAt,  DateTime? startedAt,  DateTime? completedAt,  Object? error,  Object? result)  $default,) {final _that = this;
 switch (_that) {
 case _PlayerTask():
 return $default(_that.id,_that.type,_that.state,_that.priority,_that.context,_that.operationContext,_that.playerId,_that.requestId,_that.generationId,_that.createdAt,_that.queuedAt,_that.startedAt,_that.completedAt,_that.error,_that.result);case _:
@@ -245,7 +245,7 @@ return $default(_that.id,_that.type,_that.state,_that.priority,_that.context,_th
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function(@TaskIdJsonConverter()  TaskId id, @TaskTypeJsonConverter()  TaskType type, @TaskStateJsonConverter()  TaskState state, @TaskPriorityJsonConverter()  TaskPriority priority,  TaskContext? context, @OperationContextJsonConverter()  OperationContext? operationContext, @PlayerIdJsonConverter()  PlayerId? playerId, @RequestIdJsonConverter()  RequestId? requestId, @GenerationIdJsonConverter()  GenerationId? generationId,  DateTime? createdAt,  DateTime? queuedAt,  DateTime? startedAt,  DateTime? completedAt,  Object? error,  Object? result)?  $default,) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function(@TaskIdJsonConverter()  TaskId id, @TaskTypeJsonConverter()  TaskType type, @TaskStateJsonConverter()  TaskState state, @TaskPriorityJsonConverter()  TaskPriority priority, @TaskContextJsonConverter()  TaskContext? context, @OperationContextJsonConverter()  OperationContext? operationContext, @PlayerIdJsonConverter()  PlayerId? playerId, @RequestIdJsonConverter()  RequestId? requestId, @GenerationIdJsonConverter()  GenerationId? generationId,  DateTime? createdAt,  DateTime? queuedAt,  DateTime? startedAt,  DateTime? completedAt,  Object? error,  Object? result)?  $default,) {final _that = this;
 switch (_that) {
 case _PlayerTask() when $default != null:
 return $default(_that.id,_that.type,_that.state,_that.priority,_that.context,_that.operationContext,_that.playerId,_that.requestId,_that.generationId,_that.createdAt,_that.queuedAt,_that.startedAt,_that.completedAt,_that.error,_that.result);case _:
@@ -260,7 +260,7 @@ return $default(_that.id,_that.type,_that.state,_that.priority,_that.context,_th
 @JsonSerializable()
 
 class _PlayerTask extends PlayerTask {
-  const _PlayerTask({@TaskIdJsonConverter() required this.id, @TaskTypeJsonConverter() required this.type, @TaskStateJsonConverter() this.state = TaskState.created, @TaskPriorityJsonConverter() this.priority = TaskPriority.normal, this.context, @OperationContextJsonConverter() this.operationContext, @PlayerIdJsonConverter() this.playerId, @RequestIdJsonConverter() this.requestId, @GenerationIdJsonConverter() this.generationId, this.createdAt, this.queuedAt, this.startedAt, this.completedAt, this.error, this.result}): super._();
+  const _PlayerTask({@TaskIdJsonConverter() required this.id, @TaskTypeJsonConverter() required this.type, @TaskStateJsonConverter() this.state = TaskState.created, @TaskPriorityJsonConverter() this.priority = TaskPriority.normal, @TaskContextJsonConverter() this.context, @OperationContextJsonConverter() this.operationContext, @PlayerIdJsonConverter() this.playerId, @RequestIdJsonConverter() this.requestId, @GenerationIdJsonConverter() this.generationId, this.createdAt, this.queuedAt, this.startedAt, this.completedAt, this.error, this.result}): super._();
   factory _PlayerTask.fromJson(Map<String, dynamic> json) => _$PlayerTaskFromJson(json);
 
 /// Unique task identity.
@@ -272,7 +272,7 @@ class _PlayerTask extends PlayerTask {
 /// Scheduling priority.
 @override@JsonKey()@TaskPriorityJsonConverter() final  TaskPriority priority;
 /// Task-specific execution context.
-@override final  TaskContext? context;
+@override@TaskContextJsonConverter() final  TaskContext? context;
 /// Operation context associated with this task.
 ///
 /// The task may carry operation-level identity, but it does not own
@@ -335,7 +335,7 @@ abstract mixin class _$PlayerTaskCopyWith<$Res> implements $PlayerTaskCopyWith<$
   factory _$PlayerTaskCopyWith(_PlayerTask value, $Res Function(_PlayerTask) _then) = __$PlayerTaskCopyWithImpl;
 @override @useResult
 $Res call({
-@TaskIdJsonConverter() TaskId id,@TaskTypeJsonConverter() TaskType type,@TaskStateJsonConverter() TaskState state,@TaskPriorityJsonConverter() TaskPriority priority, TaskContext? context,@OperationContextJsonConverter() OperationContext? operationContext,@PlayerIdJsonConverter() PlayerId? playerId,@RequestIdJsonConverter() RequestId? requestId,@GenerationIdJsonConverter() GenerationId? generationId, DateTime? createdAt, DateTime? queuedAt, DateTime? startedAt, DateTime? completedAt, Object? error, Object? result
+@TaskIdJsonConverter() TaskId id,@TaskTypeJsonConverter() TaskType type,@TaskStateJsonConverter() TaskState state,@TaskPriorityJsonConverter() TaskPriority priority,@TaskContextJsonConverter() TaskContext? context,@OperationContextJsonConverter() OperationContext? operationContext,@PlayerIdJsonConverter() PlayerId? playerId,@RequestIdJsonConverter() RequestId? requestId,@GenerationIdJsonConverter() GenerationId? generationId, DateTime? createdAt, DateTime? queuedAt, DateTime? startedAt, DateTime? completedAt, Object? error, Object? result
 });
 
 

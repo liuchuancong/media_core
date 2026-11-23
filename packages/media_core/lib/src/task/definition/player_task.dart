@@ -69,7 +69,7 @@ abstract class PlayerTask with _$PlayerTask {
     @TaskPriorityJsonConverter() @Default(TaskPriority.normal) TaskPriority priority,
 
     /// Task-specific execution context.
-    TaskContext? context,
+    @TaskContextJsonConverter() TaskContext? context,
 
     /// Operation context associated with this task.
     ///

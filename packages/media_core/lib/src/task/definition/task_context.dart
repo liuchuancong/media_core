@@ -196,36 +196,52 @@ abstract class TaskContext with _$TaskContext {
   }
 
   /// Returns a copy with an additional metadata value.
+  ///
+  /// The key is stored trimmed, matching the trim the emptiness check
+  /// already performs: a key accepted with surrounding spaces must stay
+  /// readable through that same key without them.
   TaskContext withMetadata(String key, Object? value) {
-    if (key.trim().isEmpty) {
+    final normalizedKey = key.trim();
+
+    if (normalizedKey.isEmpty) {
       throw ArgumentError.value(key, 'key', 'Metadata key must not be empty.');
     }
 
-    return copyWith(metadata: <String, Object?>{...metadata, key: value});
+    return copyWith(metadata: <String, Object?>{...metadata, normalizedKey: value});
   }
 
   /// Returns a copy with multiple metadata values.
+  ///
+  /// Keys are stored trimmed, matching [withMetadata].
   TaskContext withMetadataValues(Map<String, Object?> values) {
     if (values.isEmpty) {
       return this;
     }
 
-    for (final key in values.keys) {
-      if (key.trim().isEmpty) {
-        throw ArgumentError.value(key, 'key', 'Metadata key must not be empty.');
+    final updated = <String, Object?>{...metadata};
+
+    for (final entry in values.entries) {
+      final normalizedKey = entry.key.trim();
+
+      if (normalizedKey.isEmpty) {
+        throw ArgumentError.value(entry.key, 'key', 'Metadata key must not be empty.');
       }
+
+      updated[normalizedKey] = entry.value;
     }
 
-    return copyWith(metadata: <String, Object?>{...metadata, ...values});
+    return copyWith(metadata: updated);
   }
 
   /// Returns a copy without [key].
   TaskContext withoutMetadata(String key) {
-    if (!metadata.containsKey(key)) {
+    final normalizedKey = key.trim();
+
+    if (!metadata.containsKey(normalizedKey)) {
       return this;
     }
 
-    final updated = <String, Object?>{...metadata}..remove(key);
+    final updated = <String, Object?>{...metadata}..remove(normalizedKey);
 
     return copyWith(metadata: updated);
   }
