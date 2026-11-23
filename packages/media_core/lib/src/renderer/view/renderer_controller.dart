@@ -91,10 +91,20 @@ final class RendererController {
   }
 
   /// Updates renderer configuration.
+  ///
+  /// Disabling the renderer also stops active rendering, mirroring what a
+  /// capability loss does: a frame drawn while the renderer is switched off
+  /// is a frame the configuration says should not be drawn.
   void updateConfig(RendererConfig config) {
     _ensureNotDisposed();
 
-    _emit(current.copyWith(config: config, updatedAt: clock.now()));
+    var next = current.copyWith(config: config, updatedAt: clock.now());
+
+    if (!config.enabled && next.rendering) {
+      next = next.stopRendering(updatedAt: clock.now());
+    }
+
+    _emit(next);
   }
 
   /// Updates renderer surface readiness.
@@ -161,13 +171,21 @@ final class RendererController {
 
   /// Restores a previously captured renderer state.
   ///
-  /// The controller generation is updated to the restored state's generation
-  /// so that subsequent asynchronous renderer operations use the same
-  /// generation boundary.
+  /// Same-or-newer states are adopted verbatim and the counter follows them.
+  /// An older state is refused: the counter must not be dialled backwards, or
+  /// reports from the renderer instance this lifecycle replaced would look
+  /// current again.
   void restore(RendererState state) {
     _ensureNotDisposed();
 
-    _generation = state.generation;
+    if (state.generation < _generation) {
+      return;
+    }
+
+    if (state.generation > _generation) {
+      _generation = state.generation;
+    }
+
     _emit(state);
   }
 

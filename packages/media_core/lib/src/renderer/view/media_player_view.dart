@@ -301,9 +301,12 @@ final class _MediaPlayerViewState extends State<MediaPlayerView> {
   ///
   /// A surface is offered only while this widget renders the player *and* the
   /// capture boundary is enabled: attaching one whose boundary is not in the
-  /// tree would make a capture report a surface it can never read.
+  /// tree would make a capture report a surface it can never read. That binds
+  /// the *removal* side too — switching the boundary off for the same handle
+  /// must detach, or the handle keeps advertising a surface whose key is no
+  /// longer mounted.
   void _syncSurfaceAttachment(PlayerHandle handle) {
-    if (_surfaceHost != null && !identical(_surfaceHost, handle)) {
+    if (_surfaceHost != null && (!identical(_surfaceHost, handle) || !widget.captureBoundary)) {
       _releaseSurface();
     }
 
@@ -357,12 +360,7 @@ final class _MediaPlayerViewState extends State<MediaPlayerView> {
     if (attached != null) {
       unawaited(
         attached.detach().catchError((Object error, StackTrace stackTrace) {
-          MediaCoreLog.warning(
-            LogCategory.renderer,
-            'surface detach failed',
-            error: error,
-            stackTrace: stackTrace,
-          );
+          MediaCoreLog.warning(LogCategory.renderer, 'surface detach failed', error: error, stackTrace: stackTrace);
         }),
       );
     }
@@ -398,30 +396,17 @@ final class _MediaPlayerViewState extends State<MediaPlayerView> {
       if (previous != null) {
         unawaited(
           previous.detach().catchError((Object error, StackTrace stackTrace) {
-            MediaCoreLog.warning(
-              LogCategory.renderer,
-              'surface detach failed',
-              error: error,
-              stackTrace: stackTrace,
-            );
+            MediaCoreLog.warning(LogCategory.renderer, 'surface detach failed', error: error, stackTrace: stackTrace);
           }),
         );
       }
 
       if (desired != null) {
-        MediaCoreLog.info(
-          LogCategory.renderer,
-          previous != null ? 'surface switched' : 'surface attached',
-        );
+        MediaCoreLog.info(LogCategory.renderer, previous != null ? 'surface switched' : 'surface attached');
 
         unawaited(
           desired.attach().catchError((Object error, StackTrace stackTrace) {
-            MediaCoreLog.warning(
-              LogCategory.renderer,
-              'surface attach failed',
-              error: error,
-              stackTrace: stackTrace,
-            );
+            MediaCoreLog.warning(LogCategory.renderer, 'surface attach failed', error: error, stackTrace: stackTrace);
           }),
         );
       }

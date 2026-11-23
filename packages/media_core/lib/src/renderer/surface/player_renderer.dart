@@ -1,6 +1,5 @@
 import 'package:flutter/widgets.dart';
 import 'package:media_core/src/renderer/surface/player_surface.dart';
-import 'package:media_core/src/renderer/view/player_overlay.dart';
 
 /// Root composition widget for the renderer.
 ///
@@ -61,7 +60,10 @@ final class PlayerRenderer extends StatelessWidget {
       fit: StackFit.expand,
       children: [
         PlayerSurface(alignment: alignment, fit: fit, mirror: mirror, backgroundColor: backgroundColor, child: child),
-        if (overlay != null) PlayerOverlay(child: overlay!),
+        // Placed as handed over: wrapping it in another PlayerOverlay would
+        // nest a second Positioned.fill inside the first one's Align, and a
+        // Positioned whose parent is not this Stack throws during layout.
+        ?overlay,
       ],
     );
   }

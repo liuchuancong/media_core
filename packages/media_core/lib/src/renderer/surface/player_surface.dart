@@ -1,4 +1,7 @@
 import 'package:flutter/widgets.dart';
+import 'package:media_core/media_core.dart' show MediaPlayerView;
+import 'package:media_core/src/renderer/library.dart' show MediaPlayerView;
+import 'package:media_core/src/renderer/view/media_player_view.dart' show MediaPlayerView;
 
 /// Base surface used by the renderer to host video output.
 ///
@@ -35,6 +38,13 @@ final class PlayerSurface extends StatelessWidget {
   /// Actual video rendering widget.
   ///
   /// This is normally supplied by a media backend or platform adapter.
+  ///
+  /// The child must report a natural size: the [FittedBox] below scales it
+  /// into the surface by measuring it unconstrained, and a child that expands
+  /// into whatever constraints it gets (a raw `Texture`, a platform view) has
+  /// no size to measure and throws during layout. Widgets that fill their
+  /// constraints are hosted without this surface — [MediaPlayerView] wraps
+  /// them directly, precisely because the fitted path composited them wrong.
   final Widget child;
 
   /// Alignment of the rendering content.

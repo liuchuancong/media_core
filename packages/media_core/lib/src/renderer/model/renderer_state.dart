@@ -159,9 +159,12 @@ final class RendererState extends Equatable {
 
   /// Starts rendering.
   ///
-  /// Rendering can only start after initialization and surface readiness.
+  /// Rendering can only start after initialization and surface readiness —
+  /// and only when the configuration still wants rendering at all, or a
+  /// disabled renderer would report `rendering == true` beside a `canRender`
+  /// that answers false.
   RendererState startRendering({DateTime? updatedAt}) {
-    if (!initialized || !surfaceReady || !capabilities.canRender) {
+    if (!initialized || !surfaceReady || !capabilities.canRender || !config.enabled) {
       return this;
     }
 
