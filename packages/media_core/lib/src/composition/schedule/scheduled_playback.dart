@@ -168,14 +168,20 @@ final class ScheduledPlayback {
       if (needsOpen) {
         await handle.openMedia(segment.clip.source, autoPlay: false);
       }
+      // Same arithmetic as ScheduledSegment.programTimeAt, without its
+      // end-exclusivity refusal: clamped came from positionAt, which
+      // resolves the tail ask to the LAST segment, so the one point
+      // programTimeAt refuses is exactly the end-of-timeline scrub —
+      // falling back to the segment head there would rewind to program
+      // zero instead of landing on the tail.
       final target = segment.clip.kind == ClipKind.content && segment.programTime != null
-          ? segment.programTimeAt(clamped) ?? segment.programTime!
+          ? segment.programTime! + (clamped - segment.start)
           : clamped - segment.start;
       await handle.seek(target);
-      // The seek moves the handle where the combined time lives; the
-      // navigator must learn about it even when no new open was
-      // needed, or it would believe the old clip is still fresh.
-      await _dispatch(navigator.observe(target));
+      // The navigator runs on the combined clock — hand it the combined
+      // destination, not the media-local seek target, or it would place
+      // the playhead inside the wrong segment.
+      await _dispatch(navigator.observe(clamped));
     });
   }
 
@@ -206,7 +212,13 @@ final class ScheduledPlayback {
           if (_disposed) {
             return;
           }
-          await _dispatch(navigator.observe(position));
+          // The handle reports media-local time — a resumed program slice
+          // restarts at its own coordinates — while the navigator walks the
+          // combined timeline (see combinedTimeFor). Feeding the raw handle
+          // position here would make every open's position reset read as a
+          // crossing back into the previous clip, re-opening the wrong
+          // source in a loop.
+          await _dispatch(navigator.observe(combinedTimeFor(position)));
         })
         .catchError((Object error, StackTrace stackTrace) {
           // A failed open must not silently stop the machine; the
