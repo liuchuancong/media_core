@@ -62,10 +62,18 @@ final class EventDispatcher {
 
     late EventSubscription result;
 
-    final subscription = source.where(effectiveFilter.accepts).listen((event) async {
-      listener(event);
-      await result.cancel();
-    });
+    final subscription = source.where(effectiveFilter.accepts).listen(
+      (event) {
+        // Cancel before the listener runs: the cancellation is what makes this
+        // a one-shot, and a listener that throws must not leave the
+        // subscription alive to fire again on the next match.
+        unawaited(result.cancel());
+        listener(event);
+      },
+      // Listener errors are the host's business, exactly as in [subscribe]:
+      // they must not crash the delivery loop or reach the zone unhandled.
+      onError: (Object error, StackTrace stackTrace) {},
+    );
 
     result = EventSubscription(subscription: subscription, filter: effectiveFilter, once: true, onCancelled: _remove);
 
