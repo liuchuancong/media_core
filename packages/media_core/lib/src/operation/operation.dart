@@ -171,8 +171,13 @@ final class Operation {
   /// Whether the operation has context.
   bool get hasContext => context != null;
 
-  /// Whether the operation is still pending.
-  bool get isPending => !isTerminal;
+  /// Whether the operation is waiting to be executed.
+  ///
+  /// Only a created operation is pending, matching [OperationState.isPending]
+  /// and the task layer's own reading — a running operation is active, not
+  /// pending, so the registry's and tracker's active and pending buckets stay
+  /// disjoint and their counts do not double-report.
+  bool get isPending => state.isPending;
 
   /// Duration between execution start and completion.
   ///
