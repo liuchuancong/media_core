@@ -51,6 +51,13 @@ final class FaultInjector {
       return false;
     }
 
+    // A configuration that fails its own validation would make inject()
+    // throw, so the pre-check must answer false for it instead of
+    // pretending the injection could go through.
+    if (config.validate().isNotEmpty) {
+      return false;
+    }
+
     if (!_modeController.isActive) {
       return false;
     }

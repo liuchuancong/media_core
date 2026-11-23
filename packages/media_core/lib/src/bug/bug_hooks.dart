@@ -69,6 +69,10 @@ final class BugHooks {
   }
 
   /// Registers a hook, replacing an existing hook with the same name.
+  ///
+  /// Returns the hook that was replaced, or `null` when the name was new —
+  /// the same answer shape as [unregister]. A map assignment evaluates to
+  /// the new value, so the previous hook must be captured before writing.
   BugHook? registerOrReplace(BugHook hook) {
     _ensureNotDisposed();
 
@@ -78,7 +82,11 @@ final class BugHooks {
       throw ArgumentError.value(hook.name, 'hook', 'Hook name must not be empty.');
     }
 
-    return _hooks[name] = hook;
+    final previous = _hooks[name];
+
+    _hooks[name] = hook;
+
+    return previous;
   }
 
   /// Unregisters a hook by name.

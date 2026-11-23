@@ -1,3 +1,4 @@
+import 'package:built_collection/built_collection.dart';
 import 'package:built_value/built_value.dart';
 import 'package:media_core/src/bug/fault_type.dart' show FaultType;
 
@@ -39,7 +40,7 @@ abstract class FaultConfig implements Built<FaultConfig, FaultConfigBuilder> {
         ..duration = duration
         ..maxOccurrences = maxOccurrences
         ..message = message
-        ..metadata = metadata,
+        ..metadata.replace(metadata),
     );
   }
 
@@ -96,7 +97,7 @@ abstract class FaultConfig implements Built<FaultConfig, FaultConfigBuilder> {
   static void _initialize(FaultConfigBuilder builder) => builder
     ..enabled = true
     ..probability = 1.0
-    ..metadata = const <String, Object?>{};
+    ..metadata.replace(const <String, Object?>{});
 
   @BuiltValueHook(finalizeBuilder: true)
   static void _validate(FaultConfigBuilder builder) {
@@ -136,7 +137,11 @@ abstract class FaultConfig implements Built<FaultConfig, FaultConfigBuilder> {
   String? get message;
 
   /// Additional fault metadata.
-  Map<String, Object?> get metadata;
+  ///
+  /// A BuiltMap keeps the model a value: two configs holding equal
+  /// metadata compare equal, which a plain Map field (compared by
+  /// identity in generated ==) never could.
+  BuiltMap<String, Object?> get metadata;
 
   /// Whether this configuration is active.
   bool get isActive => enabled && probability > 0.0;
@@ -295,9 +300,9 @@ abstract class FaultConfig implements Built<FaultConfig, FaultConfigBuilder> {
       throw ArgumentError.value(key, 'key', 'Metadata key must not be empty.');
     }
 
-    final nextMetadata = <String, Object?>{...metadata, normalizedKey: value};
+    final nextMetadata = Map<String, Object?>.of(metadata.toMap())..[normalizedKey] = value;
 
-    return rebuild((builder) => builder..metadata = nextMetadata);
+    return rebuild((builder) => builder..metadata.replace(nextMetadata));
   }
 
   /// Adds multiple metadata entries.
@@ -306,7 +311,7 @@ abstract class FaultConfig implements Built<FaultConfig, FaultConfigBuilder> {
       return this;
     }
 
-    final nextMetadata = <String, Object?>{...metadata};
+    final nextMetadata = metadata.toMap();
 
     for (final entry in values.entries) {
       final key = entry.key.trim();
@@ -318,7 +323,7 @@ abstract class FaultConfig implements Built<FaultConfig, FaultConfigBuilder> {
       nextMetadata[key] = entry.value;
     }
 
-    return rebuild((builder) => builder..metadata = nextMetadata);
+    return rebuild((builder) => builder..metadata.replace(nextMetadata));
   }
 
   /// Removes a metadata entry.
@@ -329,9 +334,9 @@ abstract class FaultConfig implements Built<FaultConfig, FaultConfigBuilder> {
       return this;
     }
 
-    final nextMetadata = <String, Object?>{...metadata}..remove(normalizedKey);
+    final nextMetadata = metadata.toMap()..remove(normalizedKey);
 
-    return rebuild((builder) => builder..metadata = nextMetadata);
+    return rebuild((builder) => builder..metadata.replace(nextMetadata));
   }
 
   /// Clears all metadata.
@@ -340,7 +345,7 @@ abstract class FaultConfig implements Built<FaultConfig, FaultConfigBuilder> {
       return this;
     }
 
-    return rebuild((builder) => builder..metadata = const <String, Object?>{});
+    return rebuild((builder) => builder..metadata.clear());
   }
 
   /// Returns whether a metadata key exists.
@@ -364,8 +369,8 @@ abstract class FaultConfig implements Built<FaultConfig, FaultConfigBuilder> {
     return null;
   }
 
-  /// Returns an immutable metadata view.
-  Map<String, Object?> get metadataView => Map<String, Object?>.unmodifiable(metadata);
+  /// Returns the metadata as a plain map copy.
+  Map<String, Object?> get metadataView => metadata.toMap();
 
   /// Validates this configuration.
   List<String> validate() {

@@ -171,6 +171,13 @@ final class FaultScheduler {
 
       events.addAll(runEvents);
 
+      // A scenario is immutable: a run that produced no injectable fault
+      // would produce none in every later run too, so repeating it would
+      // spin forever without ever reaching maxRuns.
+      if (runEvents.isEmpty) {
+        break;
+      }
+
       if (!scenario.repeat) {
         break;
       }

@@ -12,7 +12,7 @@ class _$FaultScenario extends FaultScenario {
   @override
   final String name;
   @override
-  final List<FaultConfig> faults;
+  final BuiltList<FaultConfig> faults;
   @override
   final bool enabled;
   @override
@@ -22,7 +22,7 @@ class _$FaultScenario extends FaultScenario {
   @override
   final String? description;
   @override
-  final Map<String, Object?> metadata;
+  final BuiltMap<String, Object?> metadata;
 
   factory _$FaultScenario([void Function(FaultScenarioBuilder)? updates]) =>
       (FaultScenarioBuilder()..update(updates))._build();
@@ -100,9 +100,10 @@ class FaultScenarioBuilder
   String? get name => _$this._name;
   set name(String? name) => _$this._name = name;
 
-  List<FaultConfig>? _faults;
-  List<FaultConfig>? get faults => _$this._faults;
-  set faults(List<FaultConfig>? faults) => _$this._faults = faults;
+  ListBuilder<FaultConfig>? _faults;
+  ListBuilder<FaultConfig> get faults =>
+      _$this._faults ??= ListBuilder<FaultConfig>();
+  set faults(ListBuilder<FaultConfig>? faults) => _$this._faults = faults;
 
   bool? _enabled;
   bool? get enabled => _$this._enabled;
@@ -120,9 +121,11 @@ class FaultScenarioBuilder
   String? get description => _$this._description;
   set description(String? description) => _$this._description = description;
 
-  Map<String, Object?>? _metadata;
-  Map<String, Object?>? get metadata => _$this._metadata;
-  set metadata(Map<String, Object?>? metadata) => _$this._metadata = metadata;
+  MapBuilder<String, Object?>? _metadata;
+  MapBuilder<String, Object?> get metadata =>
+      _$this._metadata ??= MapBuilder<String, Object?>();
+  set metadata(MapBuilder<String, Object?>? metadata) =>
+      _$this._metadata = metadata;
 
   FaultScenarioBuilder() {
     FaultScenario._initialize(this);
@@ -133,12 +136,12 @@ class FaultScenarioBuilder
     if ($v != null) {
       _id = $v.id;
       _name = $v.name;
-      _faults = $v.faults;
+      _faults = $v.faults.toBuilder();
       _enabled = $v.enabled;
       _repeat = $v.repeat;
       _maxRuns = $v.maxRuns;
       _description = $v.description;
-      _metadata = $v.metadata;
+      _metadata = $v.metadata.toBuilder();
       _$v = null;
     }
     return this;
@@ -159,38 +162,53 @@ class FaultScenarioBuilder
 
   _$FaultScenario _build() {
     FaultScenario._normalize(this);
-    final _$result =
-        _$v ??
-        _$FaultScenario._(
-          id: BuiltValueNullFieldError.checkNotNull(id, r'FaultScenario', 'id'),
-          name: BuiltValueNullFieldError.checkNotNull(
-            name,
-            r'FaultScenario',
-            'name',
-          ),
-          faults: BuiltValueNullFieldError.checkNotNull(
-            faults,
-            r'FaultScenario',
-            'faults',
-          ),
-          enabled: BuiltValueNullFieldError.checkNotNull(
-            enabled,
-            r'FaultScenario',
-            'enabled',
-          ),
-          repeat: BuiltValueNullFieldError.checkNotNull(
-            repeat,
-            r'FaultScenario',
-            'repeat',
-          ),
-          maxRuns: maxRuns,
-          description: description,
-          metadata: BuiltValueNullFieldError.checkNotNull(
-            metadata,
-            r'FaultScenario',
-            'metadata',
-          ),
+    _$FaultScenario _$result;
+    try {
+      _$result =
+          _$v ??
+          _$FaultScenario._(
+            id: BuiltValueNullFieldError.checkNotNull(
+              id,
+              r'FaultScenario',
+              'id',
+            ),
+            name: BuiltValueNullFieldError.checkNotNull(
+              name,
+              r'FaultScenario',
+              'name',
+            ),
+            faults: faults.build(),
+            enabled: BuiltValueNullFieldError.checkNotNull(
+              enabled,
+              r'FaultScenario',
+              'enabled',
+            ),
+            repeat: BuiltValueNullFieldError.checkNotNull(
+              repeat,
+              r'FaultScenario',
+              'repeat',
+            ),
+            maxRuns: maxRuns,
+            description: description,
+            metadata: metadata.build(),
+          );
+    } catch (_) {
+      late String _$failedField;
+      try {
+        _$failedField = 'faults';
+        faults.build();
+
+        _$failedField = 'metadata';
+        metadata.build();
+      } catch (e) {
+        throw BuiltValueNestedFieldError(
+          r'FaultScenario',
+          _$failedField,
+          e.toString(),
         );
+      }
+      rethrow;
+    }
     replace(_$result);
     return _$result;
   }

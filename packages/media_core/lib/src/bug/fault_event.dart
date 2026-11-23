@@ -297,7 +297,8 @@ final class FaultEvent extends Equatable {
         'duration': config.duration?.inMicroseconds,
         'maxOccurrences': config.maxOccurrences,
         'message': config.message,
-        'metadata': config.metadata,
+        // A plain-map payload keeps the "simple map representation" honest.
+        'metadata': config.metadata.toMap(),
       },
     };
   }

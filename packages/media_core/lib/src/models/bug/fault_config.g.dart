@@ -22,7 +22,7 @@ class _$FaultConfig extends FaultConfig {
   @override
   final String? message;
   @override
-  final Map<String, Object?> metadata;
+  final BuiltMap<String, Object?> metadata;
 
   factory _$FaultConfig([void Function(FaultConfigBuilder)? updates]) =>
       (FaultConfigBuilder()..update(updates))._build();
@@ -120,9 +120,11 @@ class FaultConfigBuilder implements Builder<FaultConfig, FaultConfigBuilder> {
   String? get message => _$this._message;
   set message(String? message) => _$this._message = message;
 
-  Map<String, Object?>? _metadata;
-  Map<String, Object?>? get metadata => _$this._metadata;
-  set metadata(Map<String, Object?>? metadata) => _$this._metadata = metadata;
+  MapBuilder<String, Object?>? _metadata;
+  MapBuilder<String, Object?> get metadata =>
+      _$this._metadata ??= MapBuilder<String, Object?>();
+  set metadata(MapBuilder<String, Object?>? metadata) =>
+      _$this._metadata = metadata;
 
   FaultConfigBuilder() {
     FaultConfig._initialize(this);
@@ -138,7 +140,7 @@ class FaultConfigBuilder implements Builder<FaultConfig, FaultConfigBuilder> {
       _duration = $v.duration;
       _maxOccurrences = $v.maxOccurrences;
       _message = $v.message;
-      _metadata = $v.metadata;
+      _metadata = $v.metadata.toBuilder();
       _$v = null;
     }
     return this;
@@ -159,34 +161,46 @@ class FaultConfigBuilder implements Builder<FaultConfig, FaultConfigBuilder> {
 
   _$FaultConfig _build() {
     FaultConfig._validate(this);
-    final _$result =
-        _$v ??
-        _$FaultConfig._(
-          type: BuiltValueNullFieldError.checkNotNull(
-            type,
-            r'FaultConfig',
-            'type',
-          ),
-          enabled: BuiltValueNullFieldError.checkNotNull(
-            enabled,
-            r'FaultConfig',
-            'enabled',
-          ),
-          probability: BuiltValueNullFieldError.checkNotNull(
-            probability,
-            r'FaultConfig',
-            'probability',
-          ),
-          delay: delay,
-          duration: duration,
-          maxOccurrences: maxOccurrences,
-          message: message,
-          metadata: BuiltValueNullFieldError.checkNotNull(
-            metadata,
-            r'FaultConfig',
-            'metadata',
-          ),
+    _$FaultConfig _$result;
+    try {
+      _$result =
+          _$v ??
+          _$FaultConfig._(
+            type: BuiltValueNullFieldError.checkNotNull(
+              type,
+              r'FaultConfig',
+              'type',
+            ),
+            enabled: BuiltValueNullFieldError.checkNotNull(
+              enabled,
+              r'FaultConfig',
+              'enabled',
+            ),
+            probability: BuiltValueNullFieldError.checkNotNull(
+              probability,
+              r'FaultConfig',
+              'probability',
+            ),
+            delay: delay,
+            duration: duration,
+            maxOccurrences: maxOccurrences,
+            message: message,
+            metadata: metadata.build(),
+          );
+    } catch (_) {
+      late String _$failedField;
+      try {
+        _$failedField = 'metadata';
+        metadata.build();
+      } catch (e) {
+        throw BuiltValueNestedFieldError(
+          r'FaultConfig',
+          _$failedField,
+          e.toString(),
         );
+      }
+      rethrow;
+    }
     replace(_$result);
     return _$result;
   }

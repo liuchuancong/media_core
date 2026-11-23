@@ -20,12 +20,19 @@ final class BugMode extends Equatable implements Comparable<BugMode> {
 
   /// Creates a custom bug mode.
   ///
-  /// Custom modes must have a non-empty value.
+  /// Custom modes must have a non-empty value and must not reuse a
+  /// built-in value: [isBuiltIn] classifies by value, so a shadowing
+  /// custom mode would silently report itself as built-in and break the
+  /// fromValue contract that maps known values to built-in instances.
   factory BugMode.custom(String value, {String? name}) {
     final normalizedValue = value.trim();
 
     if (normalizedValue.isEmpty) {
       throw ArgumentError.value(value, 'value', 'Bug mode value must not be empty.');
+    }
+
+    if (isBuiltInValue(normalizedValue)) {
+      throw ArgumentError.value(value, 'value', 'Bug mode value cannot shadow a built-in value.');
     }
 
     final normalizedName = name?.trim();

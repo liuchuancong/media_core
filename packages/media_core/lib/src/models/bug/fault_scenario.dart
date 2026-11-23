@@ -1,3 +1,4 @@
+import 'package:built_collection/built_collection.dart';
 import 'package:built_value/built_value.dart';
 import 'package:media_core/src/bug/fault_type.dart' show FaultType;
 import 'package:media_core/src/models/bug/fault_config.dart' show FaultConfig;
@@ -37,12 +38,12 @@ abstract class FaultScenario implements Built<FaultScenario, FaultScenarioBuilde
       (builder) => builder
         ..id = id
         ..name = name
-        ..faults = faults
+        ..faults.replace(faults)
         ..enabled = enabled
         ..repeat = repeat
         ..maxRuns = maxRuns
         ..description = description
-        ..metadata = metadata,
+        ..metadata.replace(metadata),
     );
   }
 
@@ -52,15 +53,13 @@ abstract class FaultScenario implements Built<FaultScenario, FaultScenarioBuilde
   /// caller says otherwise.
   @BuiltValueHook(initializeBuilder: true)
   static void _initialize(FaultScenarioBuilder builder) => builder
-    ..faults = const <FaultConfig>[]
+    ..faults.replace(const <FaultConfig>[])
     ..enabled = true
     ..repeat = false
-    ..metadata = const <String, Object?>{};
+    ..metadata.replace(const <String, Object?>{});
 
-  /// The identifying text is trimmed to what it means, the faults and
-  /// metadata are frozen so a later edit elsewhere cannot rename a
-  /// scheduled scenario mid-run, and a run limit that is not a limit is
-  /// refused.
+  /// The identifying text is trimmed to what it means, and a run limit
+  /// that is not a limit is refused.
   @BuiltValueHook(finalizeBuilder: true)
   static void _normalize(FaultScenarioBuilder builder) {
     final id = builder.id;
@@ -71,14 +70,8 @@ abstract class FaultScenario implements Built<FaultScenario, FaultScenarioBuilde
     if (name != null) {
       builder.name = _requireText(name, 'name');
     }
-    final faults = builder.faults;
-    if (faults != null) {
-      builder.faults = List<FaultConfig>.unmodifiable(faults);
-    }
-    final metadata = builder.metadata;
-    if (metadata != null) {
-      builder.metadata = Map<String, Object?>.unmodifiable(metadata);
-    }
+    // faults and metadata are BuiltList/BuiltMap now: the field type is the
+    // freeze, so there is no separate unmodifiable wrapper to copy into.
     final maxRuns = builder.maxRuns;
     if (maxRuns != null && maxRuns <= 0) {
       throw ArgumentError.value(maxRuns, 'maxRuns', 'maxRuns must be greater than 0.');
@@ -92,7 +85,11 @@ abstract class FaultScenario implements Built<FaultScenario, FaultScenarioBuilde
   String get name;
 
   /// Fault configurations contained in this scenario.
-  List<FaultConfig> get faults;
+  ///
+  /// A BuiltList keeps the model a value: two scenarios holding equal
+  /// faults compare equal, which a plain List field (compared by identity
+  /// in generated ==) never could.
+  BuiltList<FaultConfig> get faults;
 
   /// Whether the scenario is enabled.
   bool get enabled;
@@ -109,7 +106,7 @@ abstract class FaultScenario implements Built<FaultScenario, FaultScenarioBuilde
   String? get description;
 
   /// Additional scenario metadata.
-  Map<String, Object?> get metadata;
+  BuiltMap<String, Object?> get metadata;
 
   /// Whether the scenario is currently active.
   bool get isActive => enabled && faults.isNotEmpty;
@@ -176,7 +173,7 @@ abstract class FaultScenario implements Built<FaultScenario, FaultScenarioBuilde
   }
 
   /// Returns an immutable metadata view.
-  Map<String, Object?> get metadataView => Map<String, Object?>.unmodifiable(metadata);
+  Map<String, Object?> get metadataView => Map<String, Object?>.unmodifiable(metadata.toMap());
 
   /// Whether a metadata key exists.
   bool containsMetadata(String key) {
@@ -219,7 +216,7 @@ abstract class FaultScenario implements Built<FaultScenario, FaultScenarioBuilde
 
   /// Adds a fault to the scenario.
   FaultScenario withFault(FaultConfig fault) {
-    return rebuild((builder) => builder..faults = <FaultConfig>[...faults, fault]);
+    return rebuild((builder) => builder..faults.replace([...faults, fault]));
   }
 
   /// Adds multiple faults to the scenario.
@@ -230,12 +227,12 @@ abstract class FaultScenario implements Built<FaultScenario, FaultScenarioBuilde
       return this;
     }
 
-    return rebuild((builder) => builder..faults = <FaultConfig>[...faults, ...additions]);
+    return rebuild((builder) => builder..faults.replace([...faults, ...additions]));
   }
 
   /// Replaces all faults in the scenario.
   FaultScenario replaceFaults(Iterable<FaultConfig> values) {
-    return rebuild((builder) => builder..faults = values.toList(growable: false));
+    return rebuild((builder) => builder..faults.replace(values));
   }
 
   /// Removes a fault by index.
@@ -244,14 +241,14 @@ abstract class FaultScenario implements Built<FaultScenario, FaultScenarioBuilde
       throw RangeError.index(index, faults, 'index');
     }
 
-    final nextFaults = <FaultConfig>[...faults]..removeAt(index);
+    final nextFaults = [...faults]..removeAt(index);
 
-    return rebuild((builder) => builder..faults = nextFaults);
+    return rebuild((builder) => builder..faults.replace(nextFaults));
   }
 
   /// Removes the first matching fault.
   FaultScenario removeFault(FaultConfig fault) {
-    final index = faults.indexOf(fault);
+    final index = faults.asList().indexOf(fault);
 
     if (index < 0) {
       return this;
@@ -266,7 +263,7 @@ abstract class FaultScenario implements Built<FaultScenario, FaultScenarioBuilde
       return this;
     }
 
-    return rebuild((builder) => builder..faults = const <FaultConfig>[]);
+    return rebuild((builder) => builder..faults.clear());
   }
 
   /// Sets the maximum number of runs.
@@ -317,9 +314,9 @@ abstract class FaultScenario implements Built<FaultScenario, FaultScenarioBuilde
       throw ArgumentError.value(key, 'key', 'Metadata key must not be empty.');
     }
 
-    final nextMetadata = <String, Object?>{...metadata, normalizedKey: value};
+    final nextMetadata = Map<String, Object?>.of(metadata.toMap())..[normalizedKey] = value;
 
-    return rebuild((builder) => builder..metadata = nextMetadata);
+    return rebuild((builder) => builder..metadata.replace(nextMetadata));
   }
 
   /// Adds multiple metadata entries.
@@ -328,7 +325,7 @@ abstract class FaultScenario implements Built<FaultScenario, FaultScenarioBuilde
       return this;
     }
 
-    final nextMetadata = <String, Object?>{...metadata};
+    final nextMetadata = metadata.toMap();
 
     for (final entry in values.entries) {
       final key = entry.key.trim();
@@ -340,7 +337,7 @@ abstract class FaultScenario implements Built<FaultScenario, FaultScenarioBuilde
       nextMetadata[key] = entry.value;
     }
 
-    return rebuild((builder) => builder..metadata = nextMetadata);
+    return rebuild((builder) => builder..metadata.replace(nextMetadata));
   }
 
   /// Removes a metadata entry.
@@ -351,9 +348,9 @@ abstract class FaultScenario implements Built<FaultScenario, FaultScenarioBuilde
       return this;
     }
 
-    final nextMetadata = <String, Object?>{...metadata}..remove(normalizedKey);
+    final nextMetadata = metadata.toMap()..remove(normalizedKey);
 
-    return rebuild((builder) => builder..metadata = nextMetadata);
+    return rebuild((builder) => builder..metadata.replace(nextMetadata));
   }
 
   /// Clears all metadata.
@@ -362,7 +359,7 @@ abstract class FaultScenario implements Built<FaultScenario, FaultScenarioBuilde
       return this;
     }
 
-    return rebuild((builder) => builder..metadata = const <String, Object?>{});
+    return rebuild((builder) => builder..metadata.clear());
   }
 
   /// Validates this scenario.

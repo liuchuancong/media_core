@@ -12,12 +12,19 @@ final class FaultType extends Equatable implements Comparable<FaultType> {
 
   /// Creates a custom fault type.
   ///
-  /// The [value] must be non-empty after trimming.
+  /// The [value] must be non-empty after trimming and must not reuse a
+  /// built-in value: [isBuiltIn] classifies by value, so a shadowing
+  /// custom type would silently report itself as built-in and break the
+  /// fromValue contract that maps known values to built-in instances.
   factory FaultType.custom(String value, {String? name}) {
     final normalized = value.trim();
 
     if (normalized.isEmpty) {
       throw ArgumentError.value(value, 'value', 'Fault type value must not be empty.');
+    }
+
+    if (isBuiltInValue(normalized)) {
+      throw ArgumentError.value(value, 'value', 'Fault type value cannot shadow a built-in value.');
     }
 
     return FaultType._(normalized, name?.trim().isEmpty == true ? null : name?.trim());
@@ -302,8 +309,18 @@ final class FaultType extends Equatable implements Comparable<FaultType> {
   bool get isMemoryPressure => value == memoryPressure.value;
 
   /// Creates a modified copy.
+  ///
+  /// The value resolves through the built-in table: naming a built-in
+  /// value adopts the built-in instance (with its own name), while any
+  /// other value becomes a custom type carrying [name].
   FaultType copyWith({String? value, String? name}) {
-    return FaultType.custom(value ?? this.value, name: name ?? this.name);
+    final nextValue = (value ?? this.value).trim();
+
+    if (isBuiltInValue(nextValue)) {
+      return builtIn(nextValue);
+    }
+
+    return FaultType.custom(nextValue, name: name ?? this.name);
   }
 
   /// Returns whether this type has the same semantic value as [other].
@@ -317,8 +334,11 @@ final class FaultType extends Equatable implements Comparable<FaultType> {
     return value.compareTo(other.value);
   }
 
+  // Equality is documented as value-based, and compareTo is value-based;
+  // letting the optional display name into props would make == disagree
+  // with both, so only the stable value identifies a fault type.
   @override
-  List<Object?> get props => <Object?>[value, name];
+  List<Object?> get props => <Object?>[value];
 
   @override
   String toString() {
