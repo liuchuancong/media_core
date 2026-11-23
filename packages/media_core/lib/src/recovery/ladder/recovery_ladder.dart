@@ -334,13 +334,21 @@ final class RecoveryLadder {
 
       var reopenSpent = false;
 
+      // `RecoveryStep.index` is documented as a zero-based counter *within
+      // its own kind* — the run's global attempt number would have the first
+      // line of a sweep labelled `nextLine#2` the moment one reopen was
+      // spent, and the kind would never start counting at zero.
+      var reopenCount = 0;
+      var lineCount = 0;
+      var backendCount = 0;
+
       while (_isCurrent(generation)) {
         // Rung 1: reopen the current source on the current engine, once
         // per engine.
         if (reopenAllowed && !reopenSpent && session.source != null) {
           reopenSpent = true;
 
-          final step = RecoveryStep.reopen(index: 0, source: session.source);
+          final step = RecoveryStep.reopen(index: reopenCount++, source: session.source);
 
           if (await _runStep(step, session, generation)) {
             _finishCompleted(generation, step, failure);
@@ -352,9 +360,11 @@ final class RecoveryLadder {
         }
 
         // Rung 2: the next untried source on this engine.
-        final sourceStep = _nextSourceStep(session, triedSources);
+        final sourceStep = _nextSourceStep(session, triedSources, lineCount);
 
         if (sourceStep != null) {
+          lineCount++;
+
           if (await _runStep(sourceStep, session, generation)) {
             _finishCompleted(generation, sourceStep, failure);
 
@@ -367,9 +377,11 @@ final class RecoveryLadder {
         // Rung 3: the next untried engine. Its sweep restarts at the line
         // the user was watching — a line that failed on one engine says
         // nothing about the next one.
-        final backendStep = _nextBackendStep(session, triedBackends);
+        final backendStep = _nextBackendStep(session, triedBackends, backendCount);
 
         if (backendStep != null) {
+          backendCount++;
+
           if (await _runStep(backendStep, session, generation)) {
             // The swap step already initialized, opened, seeked, played and
             // verified the stream on the new engine, so the run is over:
@@ -416,25 +428,25 @@ final class RecoveryLadder {
     return terminal.contains(failure.code);
   }
 
-  RecoveryStep? _nextSourceStep(RecoverySession session, Set<String> triedSources) {
+  RecoveryStep? _nextSourceStep(RecoverySession session, Set<String> triedSources, int index) {
     for (final candidate in session.sourceCandidates) {
       if (!triedSources.add(candidate.id.value)) {
         continue;
       }
 
-      return RecoveryStep.nextLine(index: _attempts, source: candidate);
+      return RecoveryStep.nextLine(index: index, source: candidate);
     }
 
     return null;
   }
 
-  RecoveryStep? _nextBackendStep(RecoverySession session, Set<String> triedBackends) {
+  RecoveryStep? _nextBackendStep(RecoverySession session, Set<String> triedBackends, int index) {
     for (final candidate in session.backendCandidates) {
       if (!triedBackends.add(candidate.id)) {
         continue;
       }
 
-      return RecoveryStep.nextBackend(index: _attempts, backendId: candidate.id);
+      return RecoveryStep.nextBackend(index: index, backendId: candidate.id);
     }
 
     return null;

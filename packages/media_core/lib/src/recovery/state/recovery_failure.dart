@@ -197,7 +197,9 @@ final class RecoveryFailure extends Equatable {
       cause: cause,
       stackTrace: stackTrace,
       category: category,
-      context: uri == null && backendId == null ? null : ErrorContext.of(uri: uri, backend: backendId, metadata: metadata),
+      context: uri == null && backendId == null
+          ? null
+          : ErrorContext.of(uri: uri, backend: backendId, metadata: metadata),
     );
   }
 

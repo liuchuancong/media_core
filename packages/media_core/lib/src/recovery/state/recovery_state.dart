@@ -39,10 +39,14 @@ final class RecoveryState extends Equatable {
   factory RecoveryState.fromMap(Map<String, dynamic> map) {
     return RecoveryState(
       action: const RecoveryAction.none(),
-      attempt: (map['attempt'] as num?)?.toInt() ?? 0,
-      active: map['active'] as bool? ?? false,
-      completed: map['completed'] as bool? ?? false,
-      exhausted: map['exhausted'] as bool? ?? false,
+      // A blind `as` cast would throw on a mistyped field, but this factory
+      // documents *malformed* as "treat as idle" — diagnostics records are
+      // read back across versions, so every field answers its default when
+      // it is absent or of the wrong type.
+      attempt: map['attempt'] is num ? (map['attempt'] as num).toInt() : 0,
+      active: map['active'] == true,
+      completed: map['completed'] == true,
+      exhausted: map['exhausted'] == true,
       updatedAt: _parseDateTime(map['updatedAt']),
     );
   }
