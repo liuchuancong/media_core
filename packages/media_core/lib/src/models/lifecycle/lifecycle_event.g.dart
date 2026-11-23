@@ -17,8 +17,7 @@ class _$LifecycleEvent extends LifecycleEvent {
 
   _$LifecycleEvent._({required this.type, this.timestamp}) : super._();
   @override
-  LifecycleEvent rebuild(void Function(LifecycleEventBuilder) updates) =>
-      (toBuilder()..update(updates)).build();
+  LifecycleEvent rebuild(void Function(LifecycleEventBuilder) updates) => (toBuilder()..update(updates)).build();
 
   @override
   LifecycleEventBuilder toBuilder() => LifecycleEventBuilder()..replace(this);
@@ -26,9 +25,7 @@ class _$LifecycleEvent extends LifecycleEvent {
   @override
   bool operator ==(Object other) {
     if (identical(other, this)) return true;
-    return other is LifecycleEvent &&
-        type == other.type &&
-        timestamp == other.timestamp;
+    return other is LifecycleEvent && type == other.type && timestamp == other.timestamp;
   }
 
   @override
@@ -49,8 +46,7 @@ class _$LifecycleEvent extends LifecycleEvent {
   }
 }
 
-class LifecycleEventBuilder
-    implements Builder<LifecycleEvent, LifecycleEventBuilder> {
+class LifecycleEventBuilder implements Builder<LifecycleEvent, LifecycleEventBuilder> {
   _$LifecycleEvent? _$v;
 
   LifecycleEventType? _type;
@@ -90,11 +86,7 @@ class LifecycleEventBuilder
     final _$result =
         _$v ??
         _$LifecycleEvent._(
-          type: BuiltValueNullFieldError.checkNotNull(
-            type,
-            r'LifecycleEvent',
-            'type',
-          ),
+          type: BuiltValueNullFieldError.checkNotNull(type, r'LifecycleEvent', 'type'),
           timestamp: timestamp,
         );
     replace(_$result);

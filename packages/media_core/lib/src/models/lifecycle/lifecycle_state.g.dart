@@ -38,8 +38,7 @@ class _$LifecycleState extends LifecycleState {
     required this.disposed,
   }) : super._();
   @override
-  LifecycleState rebuild(void Function(LifecycleStateBuilder) updates) =>
-      (toBuilder()..update(updates)).build();
+  LifecycleState rebuild(void Function(LifecycleStateBuilder) updates) => (toBuilder()..update(updates)).build();
 
   @override
   LifecycleStateBuilder toBuilder() => LifecycleStateBuilder()..replace(this);
@@ -88,8 +87,7 @@ class _$LifecycleState extends LifecycleState {
   }
 }
 
-class LifecycleStateBuilder
-    implements Builder<LifecycleState, LifecycleStateBuilder> {
+class LifecycleStateBuilder implements Builder<LifecycleState, LifecycleStateBuilder> {
   _$LifecycleState? _$v;
 
   bool? _created;
@@ -161,46 +159,14 @@ class LifecycleStateBuilder
     final _$result =
         _$v ??
         _$LifecycleState._(
-          created: BuiltValueNullFieldError.checkNotNull(
-            created,
-            r'LifecycleState',
-            'created',
-          ),
-          initialized: BuiltValueNullFieldError.checkNotNull(
-            initialized,
-            r'LifecycleState',
-            'initialized',
-          ),
-          active: BuiltValueNullFieldError.checkNotNull(
-            active,
-            r'LifecycleState',
-            'active',
-          ),
-          paused: BuiltValueNullFieldError.checkNotNull(
-            paused,
-            r'LifecycleState',
-            'paused',
-          ),
-          inactive: BuiltValueNullFieldError.checkNotNull(
-            inactive,
-            r'LifecycleState',
-            'inactive',
-          ),
-          detached: BuiltValueNullFieldError.checkNotNull(
-            detached,
-            r'LifecycleState',
-            'detached',
-          ),
-          disposing: BuiltValueNullFieldError.checkNotNull(
-            disposing,
-            r'LifecycleState',
-            'disposing',
-          ),
-          disposed: BuiltValueNullFieldError.checkNotNull(
-            disposed,
-            r'LifecycleState',
-            'disposed',
-          ),
+          created: BuiltValueNullFieldError.checkNotNull(created, r'LifecycleState', 'created'),
+          initialized: BuiltValueNullFieldError.checkNotNull(initialized, r'LifecycleState', 'initialized'),
+          active: BuiltValueNullFieldError.checkNotNull(active, r'LifecycleState', 'active'),
+          paused: BuiltValueNullFieldError.checkNotNull(paused, r'LifecycleState', 'paused'),
+          inactive: BuiltValueNullFieldError.checkNotNull(inactive, r'LifecycleState', 'inactive'),
+          detached: BuiltValueNullFieldError.checkNotNull(detached, r'LifecycleState', 'detached'),
+          disposing: BuiltValueNullFieldError.checkNotNull(disposing, r'LifecycleState', 'disposing'),
+          disposed: BuiltValueNullFieldError.checkNotNull(disposed, r'LifecycleState', 'disposed'),
         );
     replace(_$result);
     return _$result;

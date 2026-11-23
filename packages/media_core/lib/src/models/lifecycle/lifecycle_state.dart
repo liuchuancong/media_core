@@ -106,10 +106,16 @@ abstract class LifecycleState implements Built<LifecycleState, LifecycleStateBui
   }
 
   /// Records a pause that keeps the player active but stops playback.
+  ///
+  /// `active` stays `true`: the interface contract reads "a pause that keeps
+  /// the player active", and the flag's own doc defines active as bound-to-
+  /// foreground-surface — which a pause does not change. The old
+  /// `active = false` collapsed paused into the released-from-surface shape
+  /// that [markInactive] owns.
   LifecycleState markPaused() {
     return rebuild((builder) {
       builder
-        ..active = false
+        ..active = true
         ..paused = true
         ..inactive = false;
     });
