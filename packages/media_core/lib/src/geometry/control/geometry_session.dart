@@ -28,11 +28,16 @@ final class GeometrySession extends Equatable {
   }
 
   /// Restores a session from a map produced by [toMap].
+  ///
+  /// A missing snapshot section reads as empty instead of throwing, like the
+  /// snapshot itself does for its own missing geometry.
   factory GeometrySession.fromMap(Map<String, dynamic> map) {
     return GeometrySession(
       id: map['id'] as int? ?? 0,
       generation: map['generation'] as int? ?? 0,
-      snapshot: GeometrySnapshot.fromMap(map['snapshot'] as Map<String, dynamic>),
+      snapshot: GeometrySnapshot.fromMap(
+        Map<String, dynamic>.from(map['snapshot'] as Map? ?? const <String, dynamic>{}),
+      ),
       createdAt: map['createdAt'] == null ? null : DateTime.tryParse(map['createdAt'] as String),
     );
   }

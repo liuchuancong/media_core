@@ -33,9 +33,12 @@ final class GeometrySnapshot extends Equatable {
   });
 
   /// Restores a snapshot from a map produced by [toMap].
+  ///
+  /// A missing geometry section reads as empty instead of throwing, like the
+  /// leaf classes do for their own missing fields.
   factory GeometrySnapshot.fromMap(Map<String, dynamic> map) {
     return GeometrySnapshot(
-      geometry: VideoGeometry.fromMap(map['geometry'] as Map<String, dynamic>),
+      geometry: VideoGeometry.fromMap(Map<String, dynamic>.from(map['geometry'] as Map? ?? const <String, dynamic>{})),
       generation: map['generation'] as int? ?? 0,
       initialized: map['initialized'] as bool? ?? false,
       timestamp: map['timestamp'] == null ? null : DateTime.tryParse(map['timestamp'] as String),

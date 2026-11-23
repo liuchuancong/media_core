@@ -46,18 +46,6 @@ final class VideoGeometry extends Equatable {
     required this.pixelRatio,
   });
 
-  /// Restores geometry from a map produced by [toMap].
-  factory VideoGeometry.fromMap(Map<String, dynamic> map) {
-    return VideoGeometry(
-      videoSize: VideoSize.fromMap(map['videoSize'] as Map<String, dynamic>),
-      displaySize: DisplaySize.fromMap(map['displaySize'] as Map<String, dynamic>),
-      aspectRatio: AspectRatioValue(map['aspectRatio'] as double? ?? 0),
-      orientation: VideoOrientationInfo.fromMap(map['orientation'] as Map<String, dynamic>),
-      rotation: VideoRotationInfo.fromMap(map['rotation'] as Map<String, dynamic>),
-      pixelRatio: PixelRatioValue(map['pixelRatio'] as double? ?? 1),
-    );
-  }
-
   /// Empty geometry.
   const VideoGeometry.empty()
     : videoSize = const VideoSize.zero(),
@@ -74,11 +62,16 @@ final class VideoGeometry extends Equatable {
   /// rotation, so a ratio or orientation derived from the raw grid would
   /// contradict [effectiveAspectRatio], the orientation accessors and the
   /// layout the renderer has to produce.
+  ///
+  /// [mirrored] rides along untouched: it is source metadata, not something
+  /// the derived values may decide, and a copy that silently dropped it would
+  /// flip [isMirrored] on the next size or rotation update.
   factory VideoGeometry.derived({
     required VideoSize videoSize,
     required DisplaySize displaySize,
     required VideoRotationInfo rotation,
     required PixelRatioValue pixelRatio,
+    bool mirrored = false,
   }) {
     final displayed = _displaySize(videoSize, rotation);
 
@@ -86,10 +79,35 @@ final class VideoGeometry extends Equatable {
       videoSize: videoSize,
       displaySize: displaySize,
       aspectRatio: AspectRatioValue.fromSize(displayed),
-      orientation: VideoOrientationInfo.fromSize(displayed.width, displayed.height),
+      orientation: VideoOrientationInfo(
+        orientation: VideoOrientation.fromSize(displayed.width, displayed.height),
+        mirrored: mirrored,
+      ),
       rotation: rotation,
       pixelRatio: pixelRatio,
     );
+  }
+
+  /// Restores geometry from a map produced by [toMap].
+  ///
+  /// The scalar fields read through `num` and the nested sections tolerate a
+  /// missing key, like the leaf classes do: a map written by hand carries `1`
+  /// where JSON round-trips carry `1.0`, and a hard cast would throw on the
+  /// honest spelling of the same value.
+  factory VideoGeometry.fromMap(Map<String, dynamic> map) {
+    return VideoGeometry(
+      videoSize: VideoSize.fromMap(_section(map, 'videoSize')),
+      displaySize: DisplaySize.fromMap(_section(map, 'displaySize')),
+      aspectRatio: AspectRatioValue((map['aspectRatio'] as num?)?.toDouble() ?? 0),
+      orientation: VideoOrientationInfo.fromMap(_section(map, 'orientation')),
+      rotation: VideoRotationInfo.fromMap(_section(map, 'rotation')),
+      pixelRatio: PixelRatioValue((map['pixelRatio'] as num?)?.toDouble() ?? 1),
+    );
+  }
+
+  /// Reads one nested map, refusing to throw when the key is absent.
+  static Map<String, dynamic> _section(Map<String, dynamic> map, String key) {
+    return Map<String, dynamic>.from(map[key] as Map? ?? const <String, dynamic>{});
   }
 
   /// Source media size.
@@ -201,12 +219,24 @@ final class VideoGeometry extends Equatable {
 
   /// Creates geometry with new video size.
   VideoGeometry copyWithVideoSize(VideoSize size) {
-    return VideoGeometry.derived(videoSize: size, displaySize: displaySize, rotation: rotation, pixelRatio: pixelRatio);
+    return VideoGeometry.derived(
+      videoSize: size,
+      displaySize: displaySize,
+      rotation: rotation,
+      pixelRatio: pixelRatio,
+      mirrored: orientation.mirrored,
+    );
   }
 
   /// Creates geometry with new display size.
   VideoGeometry copyWithDisplaySize(DisplaySize size) {
-    return VideoGeometry.derived(videoSize: videoSize, displaySize: size, rotation: rotation, pixelRatio: pixelRatio);
+    return VideoGeometry.derived(
+      videoSize: videoSize,
+      displaySize: size,
+      rotation: rotation,
+      pixelRatio: pixelRatio,
+      mirrored: orientation.mirrored,
+    );
   }
 
   /// Creates geometry with new rotation.
@@ -216,6 +246,7 @@ final class VideoGeometry extends Equatable {
       displaySize: displaySize,
       rotation: value,
       pixelRatio: pixelRatio,
+      mirrored: orientation.mirrored,
     );
   }
 
@@ -243,6 +274,7 @@ final class VideoGeometry extends Equatable {
       displaySize: displaySize ?? this.displaySize,
       rotation: rotation ?? this.rotation,
       pixelRatio: pixelRatio ?? this.pixelRatio,
+      mirrored: orientation.mirrored,
     );
   }
 

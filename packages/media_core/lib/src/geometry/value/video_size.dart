@@ -60,13 +60,17 @@ final class VideoSize extends Equatable {
   }
 
   /// Whether portrait.
+  ///
+  /// An invalid size answers nothing: only a valid one is taller than wide,
+  /// the same guard [isSquare] applies and `VideoOrientation.fromSize` reads
+  /// unknown for dimensions that make no sense.
   bool get isPortrait {
-    return height > width;
+    return isValid && height > width;
   }
 
   /// Whether landscape.
   bool get isLandscape {
-    return width > height;
+    return isValid && width > height;
   }
 
   /// Whether square.
