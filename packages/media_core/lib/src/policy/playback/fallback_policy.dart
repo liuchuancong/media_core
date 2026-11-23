@@ -100,19 +100,36 @@ final class FallbackPolicy {
     return enabled && allowQualityFallback;
   }
 
-  /// Returns fallback order.
+  /// Whether [type] may be tried at all.
+  bool isAllowed(FallbackType type) {
+    return switch (type) {
+      FallbackType.backend => canFallbackBackend(),
+      FallbackType.line => canFallbackLine(),
+      FallbackType.quality => canFallbackQuality(),
+    };
+  }
+
+  /// Returns the fallback order this policy actually allows.
   ///
-  /// Smaller value means higher priority.
+  /// Smaller value means higher priority; the viewer's preference
+  /// ([preferBackendFallback], then [preferLineFallback]) orders the list, and
+  /// every type its own gate refuses — or a disabled policy's every type — is
+  /// left out, so the order never leads with a switch the policy forbids.
   List<FallbackType> get fallbackOrder {
-    if (preferBackendFallback) {
-      return const [FallbackType.backend, FallbackType.line, FallbackType.quality];
+    if (!enabled) {
+      return const <FallbackType>[];
     }
 
-    if (preferLineFallback) {
-      return const [FallbackType.line, FallbackType.quality, FallbackType.backend];
-    }
+    final preferred = preferBackendFallback
+        ? const [FallbackType.backend, FallbackType.line, FallbackType.quality]
+        : preferLineFallback
+        ? const [FallbackType.line, FallbackType.quality, FallbackType.backend]
+        : const [FallbackType.quality, FallbackType.line, FallbackType.backend];
 
-    return const [FallbackType.quality, FallbackType.line, FallbackType.backend];
+    return <FallbackType>[
+      for (final type in preferred)
+        if (isAllowed(type)) type,
+    ];
   }
 
   /// Creates modified policy.
