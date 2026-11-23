@@ -29,6 +29,16 @@ final class MemoryCache<T> implements CacheStorage<T> {
 
   final Map<CacheKey, CacheEntry<T>> _entries = <CacheKey, CacheEntry<T>>{};
 
+  /// Entries dropped by the eviction policy so far.
+  ///
+  /// Eviction happens inside this layer, where the manager cannot see it, so
+  /// the manager reads the delta of this counter across a write to credit its
+  /// `metrics.evictions` — without it that counter would stay zero forever.
+  int _evictedCount = 0;
+
+  /// Total entries this cache has evicted over its lifetime.
+  int get evictedCount => _evictedCount;
+
   /// Ledger of the entries held in memory.
   ///
   /// Unlike most modules this one reports measured bytes: [CacheEntry.sizeBytes]
@@ -60,9 +70,14 @@ final class MemoryCache<T> implements CacheStorage<T> {
     }
 
     if (entry.isExpired) {
+      // The stale entry is pruned here but still returned: the caller is the
+      // one that classifies the lookup as expired, and a caller that reads
+      // through this interface directly gets the same answer disk storage
+      // gives. Returning null instead would misreport the lookup as a miss.
       _entries.remove(key);
       _reportMemory();
-      return null;
+
+      return entry;
     }
 
     final touched = entry.touch();
@@ -110,6 +125,8 @@ final class MemoryCache<T> implements CacheStorage<T> {
 
     if (entry.isExpired) {
       _entries.remove(key);
+      _reportMemory();
+
       return false;
     }
 
@@ -120,21 +137,11 @@ final class MemoryCache<T> implements CacheStorage<T> {
   Future<List<CacheEntry<T>>> entries() async {
     _ensureReady();
 
-    final result = <CacheEntry<T>>[];
-
-    final expired = <CacheKey>[];
-
-    for (final item in _entries.entries) {
-      if (item.value.isExpired) {
-        expired.add(item.key);
-      } else {
-        result.add(item.value);
-      }
-    }
-
-    expired.forEach(_entries.remove);
-
-    return List<CacheEntry<T>>.unmodifiable(result);
+    // The contract is "all stored entries": listing is a read, not a purge.
+    // Expired entries stay in the answer so the manager's removeExpired can
+    // find and count them; pruning them here would hide them from that sweep
+    // and drop them from the metrics as well.
+    return List<CacheEntry<T>>.unmodifiable(_entries.values);
   }
 
   /// Removes entries selected by the configured eviction policy.
@@ -148,6 +155,9 @@ final class MemoryCache<T> implements CacheStorage<T> {
     for (final entry in selected) {
       _entries.remove(entry.key);
     }
+
+    _evictedCount += selected.length;
+    _reportMemory();
 
     return List<CacheEntry<T>>.unmodifiable(selected);
   }
@@ -189,6 +199,8 @@ final class MemoryCache<T> implements CacheStorage<T> {
     for (final entry in selected) {
       _entries.remove(entry.key);
     }
+
+    _evictedCount += selected.length;
   }
 
   void _ensureReady() {

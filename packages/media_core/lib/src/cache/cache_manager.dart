@@ -85,6 +85,17 @@ final class CacheManager<T> {
       final memoryEntry = await _memory.read(key);
 
       if (memoryEntry != null) {
+        if (memoryEntry.isExpired) {
+          // Both layers speak the same language: a stale entry is an
+          // expiration, not a miss, whether it was found in memory or on
+          // disk.
+          _state = _state.update(metrics: _state.metrics.recordExpiration());
+
+          await _refreshState(metrics: _state.metrics);
+
+          return CacheResult<T>.expired(memoryEntry);
+        }
+
         _state = _state.update(metrics: _state.metrics.recordHit(bytes: memoryEntry.sizeBytes));
 
         await _refreshState(metrics: _state.metrics);
@@ -289,6 +300,11 @@ final class CacheManager<T> {
   }
 
   Future<void> _writeEntry(CacheEntry<T> entry) async {
+    // Eviction fires inside the memory layer during the write, so the delta
+    // of its counter across the write is the only place the number of
+    // evicted entries is visible to the metrics.
+    final evictionsBefore = _memory?.evictedCount ?? 0;
+
     if (_memory != null) {
       await _memory.write(entry);
     }
@@ -297,18 +313,46 @@ final class CacheManager<T> {
       await _storage.write(entry);
     }
 
-    _state = _state.update(metrics: _state.metrics.recordWrite(bytes: entry.sizeBytes));
+    var metrics = _state.metrics.recordWrite(bytes: entry.sizeBytes);
 
-    await _refreshState(metrics: _state.metrics);
+    final evicted = (_memory?.evictedCount ?? 0) - evictionsBefore;
+
+    for (var i = 0; i < evicted; i++) {
+      metrics = metrics.recordEviction();
+    }
+
+    _state = _state.update(metrics: metrics);
+
+    await _refreshState(metrics: metrics);
   }
 
   Future<void> _refreshState({required CacheMetrics metrics}) async {
     var size = 0;
     var sizeBytes = 0;
 
-    if (_memory != null) {
-      size += _memory.length;
-      sizeBytes += _memory.sizeBytes;
+    if (_memory != null && _storage != null) {
+      // Both layers: count the union by key, memory first. Entries that live
+      // only on disk (written by an earlier session, never promoted yet) are
+      // tracked too — "across the active layers" is a promise about entries,
+      // not about whichever layer lists faster.
+      final memoryEntries = await _memory.entries();
+
+      final memoryKeys = memoryEntries.map((entry) => entry.key).toSet();
+
+      size = memoryKeys.length;
+      sizeBytes = memoryEntries.fold<int>(0, (total, entry) => total + entry.sizeBytes);
+
+      final storedEntries = await _storage.entries();
+
+      for (final entry in storedEntries) {
+        if (memoryKeys.add(entry.key)) {
+          size++;
+          sizeBytes += entry.sizeBytes;
+        }
+      }
+    } else if (_memory != null) {
+      size = _memory.length;
+      sizeBytes = _memory.sizeBytes;
     } else if (_storage != null) {
       final entries = await _storage.entries();
 

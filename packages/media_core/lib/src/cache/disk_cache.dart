@@ -55,66 +55,30 @@ final class DiskCache implements CacheStorage<Uint8List> {
       return null;
     }
 
-    try {
-      final content = await file.readAsString();
-      final Object? decoded = jsonDecode(content);
+    final entry = await _decodeEntry(file, key);
 
-      if (decoded is! Map) {
-        await file.delete();
-        return null;
-      }
-
-      final map = Map<String, dynamic>.from(decoded);
-
-      final createdAtValue = map['createdAt'] as String?;
-      final accessedAtValue = map['accessedAt'] as String?;
-      final expiresAtValue = map['expiresAt'] as String?;
-
-      final createdAt = createdAtValue == null ? null : DateTime.tryParse(createdAtValue);
-
-      final accessedAt = accessedAtValue == null ? null : DateTime.tryParse(accessedAtValue);
-
-      final expiresAt = expiresAtValue == null ? null : DateTime.tryParse(expiresAtValue);
-
-      final Object? value = map['value'];
-
-      if (createdAt == null || accessedAt == null || value is! String) {
-        await file.delete();
-        return null;
-      }
-
-      final bytes = Uint8List.fromList(base64Decode(value));
-
-      final Object? metadataValue = map['metadata'];
-
-      final metadata = metadataValue is Map ? Map<String, Object?>.from(metadataValue) : const <String, Object?>{};
-
-      final entry = CacheEntry<Uint8List>(
-        key: key,
-        value: bytes,
-        createdAt: createdAt,
-        accessedAt: accessedAt,
-        expiresAt: expiresAt,
-        sizeBytes: (map['sizeBytes'] as num?)?.toInt() ?? bytes.length,
-        metadata: metadata,
-      );
-
-      if (entry.isExpired) {
-        await file.delete();
-        return entry;
-      }
-
-      final touched = entry.touch();
-      await _writeEntry(touched);
-
-      return touched;
-    } on FormatException {
+    if (entry == null) {
+      // A file that cannot be decoded is not coming back: drop it instead of
+      // leaving the cache to rescan it forever.
       if (file.existsSync()) {
         await file.delete();
       }
 
       return null;
     }
+
+    if (entry.isExpired) {
+      await file.delete();
+
+      // The stale entry travels to the caller even though its file is gone:
+      // the lookup must be classified as expired, not as a miss.
+      return entry;
+    }
+
+    final touched = entry.touch();
+    await _writeEntry(touched);
+
+    return touched;
   }
 
   @override
@@ -163,9 +127,12 @@ final class DiskCache implements CacheStorage<Uint8List> {
       return false;
     }
 
-    final entry = await read(key);
+    final entry = await _decodeEntry(file, key);
 
-    return entry != null;
+    // A pure existence check: no touch, no rewrite — and an expired entry is
+    // no longer one that "exists", even though its file is still on disk
+    // waiting for the purge sweep.
+    return entry != null && !entry.isExpired;
   }
 
   @override
@@ -188,9 +155,13 @@ final class DiskCache implements CacheStorage<Uint8List> {
 
       final keyValue = Uri.decodeComponent(encodedKey);
 
-      final entry = await read(CacheKey(keyValue));
+      final entry = await _decodeEntry(entity, CacheKey(keyValue));
 
       if (entry != null) {
+        // Listing is a read, not a rewrite: decoded as stored, expired
+        // entries included so the purge sweep can find and count them.
+        // Re-touching here would refresh every file's access time on every
+        // listing and flatten the very recency the eviction policies read.
         result.add(entry);
       }
     }
@@ -211,6 +182,60 @@ final class DiskCache implements CacheStorage<Uint8List> {
     final encoded = Uri.encodeComponent(key.value);
 
     return File('${directory.path}${Platform.pathSeparator}$encoded.json');
+  }
+
+  /// Decodes one entry file without side effects.
+  ///
+  /// Everything that reads the disk goes through here — [read], [contains]
+  /// and [entries] — because a decode must never mutate the cache: the
+  /// mutations (deleting a stale file, rewriting a touched entry) belong to
+  /// the operations that mean them. Returns null for a corrupt or
+  /// undecodable file; the caller decides what to delete.
+  Future<CacheEntry<Uint8List>?> _decodeEntry(File file, CacheKey key) async {
+    try {
+      final content = await file.readAsString();
+      final Object? decoded = jsonDecode(content);
+
+      if (decoded is! Map) {
+        return null;
+      }
+
+      final map = Map<String, dynamic>.from(decoded);
+
+      final createdAtValue = map['createdAt'] as String?;
+      final accessedAtValue = map['accessedAt'] as String?;
+      final expiresAtValue = map['expiresAt'] as String?;
+
+      final createdAt = createdAtValue == null ? null : DateTime.tryParse(createdAtValue);
+
+      final accessedAt = accessedAtValue == null ? null : DateTime.tryParse(accessedAtValue);
+
+      final expiresAt = expiresAtValue == null ? null : DateTime.tryParse(expiresAtValue);
+
+      final Object? value = map['value'];
+
+      if (createdAt == null || accessedAt == null || value is! String) {
+        return null;
+      }
+
+      final bytes = Uint8List.fromList(base64Decode(value));
+
+      final Object? metadataValue = map['metadata'];
+
+      final metadata = metadataValue is Map ? Map<String, Object?>.from(metadataValue) : const <String, Object?>{};
+
+      return CacheEntry<Uint8List>(
+        key: key,
+        value: bytes,
+        createdAt: createdAt,
+        accessedAt: accessedAt,
+        expiresAt: expiresAt,
+        sizeBytes: (map['sizeBytes'] as num?)?.toInt() ?? bytes.length,
+        metadata: metadata,
+      );
+    } on FormatException {
+      return null;
+    }
   }
 
   Future<void> _writeEntry(CacheEntry<Uint8List> entry) async {
