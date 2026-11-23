@@ -92,11 +92,12 @@ final class LyricLoader {
         (document) {
           _inFlight.remove(key);
 
-          // Empty documents are cached too: "no lyric" is a stable fact for
-          // most local tracks, and skipping the store made every play start
-          // and prefetch re-walk the provider chain for the same song. A
-          // [force] load still bypasses the cache.
-          _store(key, document);
+          // Empty documents stay out of the cache: a host whose provider
+          // chain can grow a cross-source fallback wants the next ask to
+          // re-walk — "no lyric" is no longer a stable fact once other
+          // platforms may answer. Local files that truly have none pay one
+          // provider call per play, and a [force] load still bypasses too.
+          if (!document.isEmpty) _store(key, document);
 
           if (!document.isEmpty) {
             _log.info('lyric loaded', fields: <String, Object?>{'track': track.title, 'sourceId': track.sourceId});

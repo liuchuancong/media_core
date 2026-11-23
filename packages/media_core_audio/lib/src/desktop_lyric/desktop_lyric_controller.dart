@@ -98,6 +98,7 @@ final class DesktopLyricController {
   LyricLine? _pushedLine;
   LyricLine? _pushedNextLine;
   double _pushedProgress = 0;
+  int _pushedWordIndex = -2;
   bool _pushedPlaying = false;
 
   /// Track whose lyric is currently loaded.
@@ -458,12 +459,48 @@ final class DesktopLyricController {
         identical(line, _pushedLine) &&
         identical(next, _pushedNextLine) &&
         playing == _pushedPlaying &&
+        reading.wordIndex == _pushedWordIndex &&
         (progress - _pushedProgress).abs() < 0.02) {
       return;
     }
 
+    final text = line == null ? '' : _displayText(line.text);
+
+    // Word sweep inputs: char spans aligned against the exact displayed text,
+    // plus how much of the active word was left when this state was built —
+    // the window advances the sweep on its own clock between pushes, so the
+    // 200 ms cadence never freezes it mid-word.
+    var wordSpans = const <DesktopLyricWordSpan>[];
+    var wordRemainMs = 0;
+
+    if (line != null && line.hasWordTiming) {
+      final spans = DesktopLyricWordSpan.spansFor(line.words, text);
+
+      if (spans != null) {
+        wordSpans = spans;
+
+        if (reading.wordIndex >= 0 && reading.wordIndex < line.words.length) {
+          final word = line.words[reading.wordIndex];
+          final Duration wordSpan;
+
+          if (reading.wordIndex + 1 < line.words.length) {
+            wordSpan = line.words[reading.wordIndex + 1].start - word.start;
+          } else if (word.duration != null) {
+            wordSpan = word.duration!;
+          } else {
+            // The line's own end is the last resort; without one there is no
+            // clock to advance on and the sweep jumps with the pushes.
+            wordSpan = line.end == null ? Duration.zero : line.end! - word.start;
+          }
+
+          final remaining = 1.0 - reading.wordProgress.clamp(0.0, 1.0);
+          wordRemainMs = (wordSpan * remaining).inMilliseconds.clamp(0, 1 << 30);
+        }
+      }
+    }
+
     final state = DesktopLyricState(
-      text: line == null ? '' : _displayText(line.text),
+      text: text,
       translation: line?.secondaryText(
         showTranslation: _display.showTranslation,
         showRomanization: _display.showRomanization,
@@ -471,6 +508,13 @@ final class DesktopLyricController {
       ),
       nextLine: next == null ? null : _displayText(next.text),
       progress: progress,
+      words: wordSpans,
+      wordIndex: reading.wordIndex,
+      wordProgress: reading.wordProgress,
+      wordRemainMs: wordRemainMs,
+      title: player.state.track?.displayName,
+      positionMs: player.state.position.inMilliseconds,
+      durationMs: player.state.duration.inMilliseconds,
       playing: playing,
       locked: _locked,
       clickThrough: _locked,
@@ -483,6 +527,7 @@ final class DesktopLyricController {
     _pushedLine = line;
     _pushedNextLine = next;
     _pushedProgress = progress;
+    _pushedWordIndex = reading.wordIndex;
     _pushedPlaying = playing;
 
     unawaited(

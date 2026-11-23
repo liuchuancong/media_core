@@ -1,3 +1,5 @@
+import 'package:media_core_audio/src/lyric/lyric_line.dart';
+
 /// Visual/textual properties of a desktop lyric overlay.
 ///
 /// Style lives here because it has to *survive the window*: the host draws the
@@ -10,6 +12,7 @@ final class DesktopLyricStyle {
     this.fontFamily,
     this.fontSize = 40,
     this.textColor = 0xFFFFFFFF,
+    this.unsungColor,
     this.strokeColor = 0xFF000000,
     this.strokeWidth = 2,
     this.opacity = 1.0,
@@ -29,6 +32,15 @@ final class DesktopLyricStyle {
   /// Text colour as 0xAARRGGBB (overlay windows take platform colours, not
   /// Flutter `Color`s, and a host must not have to parse Flutter types).
   final int textColor;
+
+  /// The not-yet-sung text's own colour as 0xAARRGGBB — the two-tone look
+  /// where the line ahead sits in a dimmer hue instead of a faded copy of
+  /// [textColor]. Null keeps the classic single-colour sweep: the karaoke
+  /// edge then brightens [textColor] itself.
+  ///
+  /// Consumed where the overlay actually sweeps per character (Windows);
+  /// hosts that draw the line in one colour ignore it.
+  final int? unsungColor;
 
   /// Outline colour as 0xAARRGGBB.
   final int strokeColor;
@@ -61,6 +73,7 @@ final class DesktopLyricStyle {
     Object? fontFamily = _sentinel,
     double? fontSize,
     int? textColor,
+    Object? unsungColor = _sentinel,
     int? strokeColor,
     double? strokeWidth,
     double? opacity,
@@ -74,6 +87,7 @@ final class DesktopLyricStyle {
       fontFamily: identical(fontFamily, _sentinel) ? this.fontFamily : fontFamily as String?,
       fontSize: fontSize ?? this.fontSize,
       textColor: textColor ?? this.textColor,
+      unsungColor: identical(unsungColor, _sentinel) ? this.unsungColor : unsungColor as int?,
       strokeColor: strokeColor ?? this.strokeColor,
       strokeWidth: strokeWidth ?? this.strokeWidth,
       opacity: opacity ?? this.opacity,
@@ -91,6 +105,7 @@ final class DesktopLyricStyle {
       if (fontFamily != null) 'fontFamily': fontFamily,
       'fontSize': fontSize,
       'textColor': textColor,
+      if (unsungColor != null) 'unsungColor': unsungColor,
       'strokeColor': strokeColor,
       'strokeWidth': strokeWidth,
       'opacity': opacity,
@@ -117,6 +132,67 @@ enum DesktopLyricAlignment {
   right,
 }
 
+/// One word's slice of the displayed line, in UTF-16 code-unit offsets.
+///
+/// The controller computes these against the exact text the window draws, so
+/// the native side never parses or aligns anything: a range indexes straight
+/// into the per-character widths it already measured.
+final class DesktopLyricWordSpan {
+  /// Creates a span.
+  const DesktopLyricWordSpan({required this.start, required this.end});
+
+  /// First code unit of the word inside the displayed line.
+  final int start;
+
+  /// One past the word's last code unit.
+  final int end;
+
+  /// Maps [words] onto [text] — the exact string the overlay draws — as code
+  /// unit ranges, or null when a word cannot be placed: a mismatching text
+  /// leaves the sweep on its equal-per-character fallback rather than
+  /// highlighting the wrong glyph.
+  static List<DesktopLyricWordSpan>? spansFor(List<LyricWord> words, String text) {
+    if (words.isEmpty) {
+      return null;
+    }
+
+    final spans = <DesktopLyricWordSpan>[];
+    var cursor = 0;
+
+    for (final word in words) {
+      var piece = word.text;
+
+      if (piece.isEmpty) {
+        continue;
+      }
+
+      var start = text.indexOf(piece, cursor);
+
+      if (start < 0) {
+        // The line text is the joined word texts *trimmed* (the parser's
+        // shape), so a space hanging off the word itself may be absent from
+        // what the window draws. Match the trimmed word before giving up.
+        piece = piece.trim();
+
+        if (piece.isEmpty) {
+          continue;
+        }
+
+        start = text.indexOf(piece, cursor);
+
+        if (start < 0) {
+          return null;
+        }
+      }
+
+      spans.add(DesktopLyricWordSpan(start: start, end: start + piece.length));
+      cursor = start + piece.length;
+    }
+
+    return spans.isEmpty ? null : spans;
+  }
+}
+
 /// What the overlay should display right now.
 ///
 /// A full description rather than a delta: overlay windows live in another
@@ -130,6 +206,13 @@ final class DesktopLyricState {
     this.translation,
     this.nextLine,
     this.progress = 0,
+    this.words = const <DesktopLyricWordSpan>[],
+    this.wordIndex = -1,
+    this.wordProgress = 0,
+    this.wordRemainMs = 0,
+    this.title,
+    this.positionMs = 0,
+    this.durationMs = 0,
     this.playing = false,
     this.locked = false,
     this.clickThrough = true,
@@ -149,6 +232,34 @@ final class DesktopLyricState {
 
   /// Progress through the current line, 0.0–1.0.
   final double progress;
+
+  /// Where each word sits in [text], in code-unit offsets — empty when the
+  /// line carries no word timing, which is the window's cue to keep its
+  /// equal-per-character sweep.
+  final List<DesktopLyricWordSpan> words;
+
+  /// Index of the word being sung, `-1` before the first one.
+  final int wordIndex;
+
+  /// Progress through the word being sung, 0.0–1.0.
+  final double wordProgress;
+
+  /// How many milliseconds were left in the word being sung when this state
+  /// was built. The window advances the sweep on its own clock between
+  /// pushes — a 200 ms push cadence must not freeze it mid-word.
+  final int wordRemainMs;
+
+  /// The playing track's name, for the control strip's title slot. Null
+  /// leaves the strip buttons-centred with no text.
+  final String? title;
+
+  /// Playback position, in milliseconds — the time labels by the progress
+  /// bar. `durationMs == 0` means the engine has not reported a length yet
+  /// and the labels stay hidden.
+  final int positionMs;
+
+  /// Track duration, in milliseconds; `0` until the engine reports one.
+  final int durationMs;
 
   /// Whether audio is playing (drives the host's play/pause glyph).
   final bool playing;
@@ -176,6 +287,16 @@ final class DesktopLyricState {
       if (translation != null) 'translation': translation,
       if (nextLine != null) 'nextLine': nextLine,
       'progress': progress,
+      if (words.isNotEmpty)
+        'words': <List<int>>[
+          for (final span in words) <int>[span.start, span.end],
+        ],
+      'wordIndex': wordIndex,
+      'wordProgress': wordProgress,
+      'wordRemainMs': wordRemainMs,
+      if (title != null) 'title': title,
+      'positionMs': positionMs,
+      'durationMs': durationMs,
       'playing': playing,
       'locked': locked,
       'clickThrough': clickThrough,

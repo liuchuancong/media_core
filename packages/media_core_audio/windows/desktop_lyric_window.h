@@ -31,6 +31,19 @@ struct LyricWindowState {
   std::wstring translation;
   std::wstring next_line;
   double progress = 0.0;
+  // Word-level sweep: char ranges (code units) per word, the word being sung
+  // and how far into it the song was at push time. Empty ranges keep the
+  // equal-per-character fallback for plain LRC.
+  std::vector<std::pair<int, int>> word_ranges;
+  int word_index = -1;
+  double word_progress = 0.0;
+  double word_remain_ms = 0.0;
+  // The playing track's name (the control strip's title slot) and the clock
+  // for the time labels by the progress bar; duration 0 = unknown, labels
+  // stay hidden.
+  std::wstring title;
+  int position_ms = 0;
+  int duration_ms = 0;
   bool playing = false;
   bool locked = false;
   bool has_lyrics = true;
@@ -40,6 +53,9 @@ struct LyricWindowState {
   std::wstring font_family = L"Microsoft YaHei UI";
   double font_size = 40.0;
   std::uint32_t text_color = 0xFFFFFFFF;
+  // The unsung text's own colour; 0 means "derive from text_color" — a
+  // faded copy at 58% — which is what a style without the field gets.
+  std::uint32_t unsung_color = 0;
   std::uint32_t stroke_color = 0xFF000000;
   double stroke_width = 2.0;
   double opacity = 1.0;
@@ -126,10 +142,15 @@ class DesktopLyricWindow {
   /// Hit-tests the controls; returns the action or an empty string.
   std::string HitTestControls(int x, int y) const;
 
-  /// Paints one line of text with its outline.
+  /// Paints one line of text: a soft shadow beneath, the rim stroke under
+  /// the fill, and either a vertical gloss or — when [karaoke] sits in
+  /// 0…1 — the sung/unsung sweep read off the line's own progress. The
+  /// colour's alpha can carry a crossfade weight; everything inside scales
+  /// with it.
   void DrawLine(Gdiplus::Graphics& graphics, const std::wstring& text,
                 const Gdiplus::RectF& bounds, float size, bool bold,
-                std::uint32_t color, const LyricWindowState& state);
+                std::uint32_t color, const LyricWindowState& state,
+                double karaoke = -1.0);
 
   /// Draws one slot's text as vertical-rl columns — CJK upright, horizontal
   /// scripts rotated a quarter turn — filling downwards from [top] with
@@ -139,9 +160,22 @@ class DesktopLyricWindow {
                          bool bold, std::uint32_t color,
                          const LyricWindowState& state);
 
-  void DrawControls(Gdiplus::Graphics& graphics, const LyricWindowState& state);
-  void DrawProgress(Gdiplus::Graphics& graphics, const LyricWindowState& state);
-  void DrawLoudness(Gdiplus::Graphics& graphics, const LyricWindowState& state);
+  void DrawControls(Gdiplus::Graphics& graphics, const LyricWindowState& state,
+                    float anim);
+  void DrawProgress(Gdiplus::Graphics& graphics, const LyricWindowState& state,
+                    float chrome);
+  void DrawLoudness(Gdiplus::Graphics& graphics, const LyricWindowState& state,
+                    float chrome);
+
+  /// The locked-mode grip: a small always-interactive tab on the overlay's
+  /// right edge — the one handle a click-through overlay still offers, since
+  /// a WS_EX_TRANSPARENT window receives no mouse at all. Hovering it
+  /// reveals the control strip; tapping it unlocks.
+  void CreateGrip();
+  void UpdateGrip();
+  void PaintGrip();
+  LRESULT GripWindowProc(HWND hwnd, UINT message, WPARAM wparam,
+                         LPARAM lparam);
 
   ActionCallback on_action_;
 
@@ -166,7 +200,45 @@ class DesktopLyricWindow {
   ULONGLONG lock_hint_until_ = 0;
   float dpi_scale_ = 1.0f;
 
+  // The line-change crossfade (window thread only: Paint is its only reader).
+  std::wstring painted_text_;
+  std::wstring fading_text_;
+  ULONGLONG fade_started_ = 0;
+  static constexpr ULONGLONG kLineFadeMillis = 240;
+
+  // The locked-mode grip and the reveal it drives (window thread only).
+  HWND grip_hwnd_ = nullptr;
+  bool grip_hovered_ = false;
+  bool grip_visible_ = false;
+  bool revealed_ = false;
+  RECT grip_bounds_{0, 0, 0, 0};
+
+  // The per-character sweep edges of the line they describe — measured once
+  // per line, not once per repaint (window thread only).
+  std::wstring sweep_text_;
+  std::wstring sweep_family_;
+  float sweep_size_ = 0.0f;
+  bool sweep_bold_ = false;
+  std::vector<float> sweep_edges_;
+
+  // When the latest word-sweep context arrived: the window advances the
+  // sweep on its own clock from here. Written by Update under the mutex,
+  // read by Paint on the window thread.
+  ULONGLONG word_stamp_ = 0;
+
+  // The reveal and show/hide animations, and the button highlight (window
+  // thread only). `strip_anim_` glides 0…1 towards the chrome target at one
+  // 16 ms tick per ninth; `window_alpha_` ramps the layered window's
+  // SourceConstantAlpha on show/hide.
+  float strip_anim_ = 0.0f;
+  int strip_anim_dir_ = 0;
+  BYTE window_alpha_ = 255;
+  int window_fade_dir_ = 0;
+  std::string hovered_action_;
+
   std::vector<std::pair<std::string, Gdiplus::RectF>> control_hit_areas_;
+  Gdiplus::RectF control_pill_rect_{0.0f, 0.0f, 0.0f, 0.0f};
+  Gdiplus::RectF control_title_rect_{0.0f, 0.0f, 0.0f, 0.0f};
 };
 
 }  // namespace media_core_audio

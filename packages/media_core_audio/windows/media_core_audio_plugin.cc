@@ -544,6 +544,45 @@ void MediaCoreAudioPlugin::HandleMethodCall(
     state.translation = WideFromUtf8(StringAt(*arguments, "translation"));
     state.next_line = WideFromUtf8(StringAt(*arguments, "nextLine"));
     state.progress = NumberAt(*arguments, "progress", 0.0);
+
+    // The word sweep: char ranges as [start, end] pairs, plus where in the
+    // active word the song was at push time.
+    const auto words_iterator = arguments->find(flutter::EncodableValue("words"));
+
+    if (words_iterator != arguments->end()) {
+      if (const auto* words =
+              std::get_if<flutter::EncodableList>(&words_iterator->second)) {
+        for (const auto& entry : *words) {
+          if (const auto* pair = std::get_if<flutter::EncodableList>(&entry);
+              pair != nullptr && pair->size() == 2) {
+            const auto start_value = std::get_if<int32_t>(&(*pair)[0]);
+            const auto start_long = std::get_if<int64_t>(&(*pair)[0]);
+            const auto end_value = std::get_if<int32_t>(&(*pair)[1]);
+            const auto end_long = std::get_if<int64_t>(&(*pair)[1]);
+
+            if (start_value != nullptr && end_value != nullptr) {
+              state.word_ranges.emplace_back(*start_value, *end_value);
+            } else if (start_long != nullptr && end_long != nullptr) {
+              state.word_ranges.emplace_back(static_cast<int>(*start_long),
+                                             static_cast<int>(*end_long));
+            }
+          }
+        }
+      }
+    }
+
+    state.word_index = static_cast<int>(NumberAt(*arguments, "wordIndex", -1.0));
+    state.word_progress = NumberAt(*arguments, "wordProgress", 0.0);
+    state.word_remain_ms = NumberAt(*arguments, "wordRemainMs", 0.0);
+
+    const std::string title = StringAt(*arguments, "title");
+
+    if (!title.empty()) {
+      state.title = WideFromUtf8(title);
+    }
+
+    state.position_ms = static_cast<int>(NumberAt(*arguments, "positionMs", 0.0));
+    state.duration_ms = static_cast<int>(NumberAt(*arguments, "durationMs", 0.0));
     state.playing = BoolAt(*arguments, "playing", false);
     state.locked = BoolAt(*arguments, "locked", false);
     state.has_lyrics = BoolAt(*arguments, "hasLyrics", true);
@@ -567,6 +606,8 @@ void MediaCoreAudioPlugin::HandleMethodCall(
         const double stroke_color = NumberAt(*style, "strokeColor", 0xFF000000);
 
         state.text_color = static_cast<std::uint32_t>(text_color);
+        state.unsung_color =
+            static_cast<std::uint32_t>(NumberAt(*style, "unsungColor", 0.0));
         state.stroke_color = static_cast<std::uint32_t>(stroke_color);
         state.stroke_width = NumberAt(*style, "strokeWidth", state.stroke_width);
         state.opacity = NumberAt(*style, "opacity", state.opacity);
