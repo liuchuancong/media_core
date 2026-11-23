@@ -46,8 +46,14 @@ final class PlaybackPosition extends Equatable {
   bool get isValid => milliseconds >= 0;
 
   /// Adds offset.
+  ///
+  /// A negative offset lands here instead of on `-`, and the same
+  /// floor that `-` applies keeps the position from slipping below the
+  /// start of the media: a position is never negative.
   PlaybackPosition operator +(Duration offset) {
-    return PlaybackPosition(value: value + offset);
+    final result = value + offset;
+
+    return PlaybackPosition(value: result < Duration.zero ? Duration.zero : result);
   }
 
   /// Subtracts offset.
