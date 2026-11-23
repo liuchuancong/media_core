@@ -174,11 +174,7 @@ final class PlayerPoolManager {
 
     _publish();
 
-    MediaCoreLog.info(
-      LogCategory.pool,
-      'player returned to pool',
-      fields: <String, Object?>{'player': playerId.value},
-    );
+    MediaCoreLog.info(LogCategory.pool, 'player returned to pool', fields: <String, Object?>{'player': playerId.value});
 
     return true;
   }
