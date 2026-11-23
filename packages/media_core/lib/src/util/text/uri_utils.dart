@@ -35,6 +35,12 @@ abstract final class UriUtils {
   }
 
   /// Returns whether URI is a network stream URL.
+  ///
+  /// The scheme list mirrors the network protocols the adapter capability
+  /// tables declare (see MediaKitFormats.supportedProtocols): the TLS and
+  /// optional-library variants (`rtmps`, `rtsps`, `srt`, `ftp`, `ftps`) used
+  /// to fall through here and read as "not a network URL" while the
+  /// capability tables scored them as exactly that.
   static bool isNetwork(String? value) {
     final uri = parse(value);
 
@@ -43,7 +49,19 @@ abstract final class UriUtils {
     }
 
     return switch (uri.scheme.toLowerCase()) {
-      'http' || 'https' || 'rtmp' || 'rtsp' || 'udp' || 'tcp' || 'mms' => true,
+      'http' ||
+      'https' ||
+      'rtmp' ||
+      'rtmps' ||
+      'rtsp' ||
+      'rtsps' ||
+      'srt' ||
+      'udp' ||
+      'rtp' ||
+      'tcp' ||
+      'mms' ||
+      'ftp' ||
+      'ftps' => true,
       _ => false,
     };
   }
@@ -120,23 +138,29 @@ abstract final class UriUtils {
   }
 
   /// Returns file extension from URI path.
+  ///
+  /// The scan is confined to the file name: on the full path, a version
+  /// directory like `/v1.2/name` made `lastIndexOf('.')` answer `2/name`.
   static String? extension(String? value) {
-    final path = UriUtils.path(value);
+    final file = UriUtils.fileName(value);
 
-    if (path == null || path.isEmpty) {
+    if (file == null || file.isEmpty) {
       return null;
     }
 
-    final index = path.lastIndexOf('.');
+    final index = file.lastIndexOf('.');
 
-    if (index == -1 || index == path.length - 1) {
+    if (index == -1 || index == file.length - 1) {
       return null;
     }
 
-    return path.substring(index + 1).toLowerCase();
+    return file.substring(index + 1).toLowerCase();
   }
 
   /// Returns file name from URI path.
+  ///
+  /// A trailing slash means there is no file name: `''` used to come back,
+  /// which is not a name — callers read it as the null they expected.
   static String? fileName(String? value) {
     final path = UriUtils.path(value);
 
@@ -146,14 +170,15 @@ abstract final class UriUtils {
 
     final index = path.lastIndexOf('/');
 
-    if (index == -1) {
-      return path;
-    }
+    final name = index == -1 ? path : path.substring(index + 1);
 
-    return path.substring(index + 1);
+    return name.isEmpty ? null : name;
   }
 
   /// Removes URI fragment.
+  ///
+  /// [Uri.removeFragment] is used instead of `replace(fragment: '')`: the
+  /// replace kept an empty `#` hanging off the end of the URL.
   static String removeFragment(String uri) {
     final parsed = parse(uri);
 
@@ -161,10 +186,14 @@ abstract final class UriUtils {
       return uri;
     }
 
-    return parsed.replace(fragment: '').toString();
+    return parsed.removeFragment().toString();
   }
 
   /// Removes query parameters.
+  ///
+  /// An emptied `queryParameters` in `replace` still renders the `?`
+  /// separator, so the trailing mark is trimmed off after the rebuild —
+  /// the same dangling-separator problem [removeFragment] had with `#`.
   static String removeQueryParameters(String uri) {
     final parsed = parse(uri);
 
@@ -172,7 +201,13 @@ abstract final class UriUtils {
       return uri;
     }
 
-    return parsed.replace(queryParameters: {}).toString();
+    var result = parsed.replace(queryParameters: <String, String>{}).toString();
+
+    if (result.endsWith('?')) {
+      result = result.substring(0, result.length - 1);
+    }
+
+    return result;
   }
 
   /// Normalizes URI string.

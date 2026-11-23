@@ -167,6 +167,10 @@ abstract final class HeaderUtils {
   }
 
   /// Returns bearer token.
+  ///
+  /// The scheme match is case-insensitive: RFC 7235 makes the
+  /// authentication scheme case-insensitive, so `bearer abc` carries a
+  /// token just like `Bearer abc`.
   static String? bearerToken(Map<String, String>? headers) {
     final value = authorization(headers);
 
@@ -174,9 +178,9 @@ abstract final class HeaderUtils {
       return null;
     }
 
-    const prefix = 'Bearer ';
+    const prefix = 'bearer ';
 
-    if (!value.startsWith(prefix)) {
+    if (!value.toLowerCase().startsWith(prefix)) {
       return null;
     }
 
@@ -221,6 +225,10 @@ abstract final class HeaderUtils {
   }
 
   /// Returns whether response is compressed.
+  ///
+  /// The comparison runs on a lower-cased value: content coding names are
+  /// case-insensitive (`GZIP` is a valid spelling), and the old
+  /// case-sensitive contains missed it.
   static bool isCompressed(Map<String, String>? headers) {
     final encoding = get(headers, 'content-encoding');
 
@@ -228,6 +236,8 @@ abstract final class HeaderUtils {
       return false;
     }
 
-    return encoding.contains('gzip') || encoding.contains('br') || encoding.contains('deflate');
+    final normalized = encoding.toLowerCase();
+
+    return normalized.contains('gzip') || normalized.contains('br') || normalized.contains('deflate');
   }
 }

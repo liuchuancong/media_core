@@ -1,7 +1,5 @@
 import 'dart:async';
 
-import 'package:media_core/src/result/result.dart' show Result;
-
 /// Future related utilities.
 abstract final class FutureUtils {
   FutureUtils._();
@@ -30,7 +28,11 @@ abstract final class FutureUtils {
     }
   }
 
-  /// Runs [action] and converts error to [Result].
+  /// Runs [action] and answers null when it throws.
+  ///
+  /// The old doc said this "converts error to a Result", but nothing here
+  /// builds one: this is a plain alias of [tryExecute], and the null answer
+  /// is the whole contract.
   static Future<T?> catchError<T>(Future<T> Function() action) {
     return tryExecute(action);
   }

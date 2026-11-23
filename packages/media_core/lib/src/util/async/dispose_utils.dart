@@ -14,13 +14,25 @@ abstract final class DisposeUtils {
   }
 
   /// Safely closes a stream controller.
+  ///
+  /// A single-subscription controller nobody ever listened to never
+  /// completes its `close()` future — awaiting it hung the caller forever.
+  /// With no listener there is nobody waiting for the done event, so the
+  /// close is fired and not awaited; with a listener, the await keeps its
+  /// drain-until-done meaning.
   static Future<void> close(StreamController<dynamic>? controller) async {
     if (controller == null) {
       return;
     }
 
-    if (!controller.isClosed) {
+    if (controller.isClosed) {
+      return;
+    }
+
+    if (controller.hasListener) {
       await controller.close();
+    } else {
+      unawaited(controller.close());
     }
   }
 
@@ -60,9 +72,25 @@ abstract final class DisposeUtils {
   }
 
   /// Executes cleanup actions in order.
+  ///
+  /// Every action runs even when an earlier one throws; the first error is
+  /// rethrown after the rest finished, so one bad cleanup never orphans the
+  /// resources after it.
   static Future<void> disposeAll(Iterable<FutureOr<void> Function()> actions) async {
+    Object? firstError;
+    StackTrace? firstStackTrace;
+
     for (final action in actions) {
-      await action();
+      try {
+        await action();
+      } on Object catch (error, stackTrace) {
+        firstError ??= error;
+        firstStackTrace ??= stackTrace;
+      }
+    }
+
+    if (firstError != null) {
+      Error.throwWithStackTrace(firstError, firstStackTrace!);
     }
   }
 
@@ -106,6 +134,11 @@ final class Disposable {
   }
 
   /// Disposes all resources.
+  ///
+  /// Every action runs even when an earlier one throws; the first error is
+  /// rethrown after the rest finished. Before the continue-on-error loop, a
+  /// throwing action left the remaining actions stuck on a disposed holder
+  /// that refused to retry.
   Future<void> dispose() async {
     if (_disposed) {
       return;
@@ -113,10 +146,22 @@ final class Disposable {
 
     _disposed = true;
 
+    Object? firstError;
+    StackTrace? firstStackTrace;
+
     for (final action in _actions.reversed) {
-      await action();
+      try {
+        await action();
+      } on Object catch (error, stackTrace) {
+        firstError ??= error;
+        firstStackTrace ??= stackTrace;
+      }
     }
 
     _actions.clear();
+
+    if (firstError != null) {
+      Error.throwWithStackTrace(firstError, firstStackTrace!);
+    }
   }
 }

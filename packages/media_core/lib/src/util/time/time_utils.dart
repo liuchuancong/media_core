@@ -77,23 +77,31 @@ abstract final class TimeUtils {
   }
 
   /// Formats duration as `HH:mm:ss`.
+  ///
+  /// A negative duration keeps its sign; the fields are formatted from the
+  /// absolute value (Dart's `%` keeps remainders non-negative, so the old
+  /// sign-blind math turned `-90s` into `59:30`).
   static String formatDuration(Duration duration) {
-    final hours = duration.inHours;
+    final negative = duration.isNegative;
 
-    final minutes = duration.inMinutes % 60;
+    final value = duration.abs();
 
-    final seconds = duration.inSeconds % 60;
+    final hours = value.inHours;
+
+    final minutes = value.inMinutes % 60;
+
+    final seconds = value.inSeconds % 60;
 
     final mm = minutes.toString().padLeft(2, '0');
 
     final ss = seconds.toString().padLeft(2, '0');
 
-    if (hours > 0) {
-      return '${hours.toString().padLeft(2, '0')}:'
-          '$mm:$ss';
-    }
+    final body = hours > 0
+        ? '${hours.toString().padLeft(2, '0')}:'
+              '$mm:$ss'
+        : '$mm:$ss';
 
-    return '$mm:$ss';
+    return negative ? '-$body' : body;
   }
 
   /// Parses ISO date safely.

@@ -125,7 +125,10 @@ abstract final class DurationUtils {
     final value = duration.inMicroseconds;
     final unitValue = unit.inMicroseconds;
 
-    return Duration(microseconds: (value ~/ unitValue) * unitValue);
+    // Dart's `~/` truncates toward zero, which rounds a negative duration
+    // UP (-1500ms ~/ 1s * 1s == -1s). Subtracting the always-non-negative
+    // `value % unitValue` remainder is a true floor on both sides of zero.
+    return Duration(microseconds: value - value % unitValue);
   }
 
   /// Returns [duration] rounded up to the nearest [unit].
@@ -144,23 +147,23 @@ abstract final class DurationUtils {
     return Duration(microseconds: (quotient + 1) * unitValue);
   }
 
-  /// Returns [duration] rounded to the nearest [unit].
+  /// Returns [duration] rounded to the nearest [unit], ties away from zero.
+  ///
+  /// The math adds half a unit before truncating instead of inspecting the
+  /// remainder: the old quotient/remainder form reused `~/`, whose
+  /// toward-zero truncation sent negative durations to the far multiple
+  /// (-1400ms of 1s landed on -2s instead of -1s).
   static Duration round(Duration duration, Duration unit) {
     _validateUnit(unit);
 
     final value = duration.inMicroseconds;
     final unitValue = unit.inMicroseconds;
 
-    final quotient = value ~/ unitValue;
-    final remainder = value % unitValue;
+    final half = unitValue ~/ 2;
 
-    if (remainder.abs() * 2 < unitValue) {
-      return Duration(microseconds: quotient * unitValue);
-    }
+    final quotient = value >= 0 ? (value + half) ~/ unitValue : (value - half) ~/ unitValue;
 
-    final direction = value.isNegative ? -1 : 1;
-
-    return Duration(microseconds: (quotient + direction) * unitValue);
+    return Duration(microseconds: quotient * unitValue);
   }
 
   /// Formats a duration as `HH:MM:SS`.

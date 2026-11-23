@@ -109,8 +109,14 @@ abstract final class MapUtils {
   }
 
   /// Converts map into query parameters.
+  ///
+  /// Keys and values are URL-encoded: a raw `key=value` join breaks the
+  /// moment a value carries a space, `&` or `=`, and those are exactly the
+  /// characters query payloads tend to carry.
   static String queryString(Map<String, dynamic> map) {
-    return map.entries.map((entry) => '${entry.key}=${entry.value}').join('&');
+    return map.entries
+        .map((entry) => '${Uri.encodeQueryComponent(entry.key)}=${Uri.encodeQueryComponent(entry.value.toString())}')
+        .join('&');
   }
 
   /// Checks map equality.

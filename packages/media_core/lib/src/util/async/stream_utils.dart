@@ -39,15 +39,16 @@ abstract final class StreamUtils {
 
   /// Converts a stream error into a value.
   static Stream<T> recover<T>(Stream<T> stream, T Function(Object error, StackTrace stackTrace) fallback) {
-    return stream
-        .handleError((Object error, StackTrace stackTrace) {})
-        .transform(
-          StreamTransformer<T, T>.fromHandlers(
-            handleError: (error, stackTrace, sink) {
-              sink.add(fallback(error, stackTrace));
-            },
-          ),
-        );
+    // There used to be a leading `.handleError((_) {})` here. It swallowed
+    // every error before the transformer below could see one, so `recover`
+    // behaved exactly like [ignoreErrors] and `fallback` was dead code.
+    return stream.transform(
+      StreamTransformer<T, T>.fromHandlers(
+        handleError: (error, stackTrace, sink) {
+          sink.add(fallback(error, stackTrace));
+        },
+      ),
+    );
   }
 
   /// Ignores stream errors.

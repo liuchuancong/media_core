@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 /// String related utilities.
 abstract final class StringUtils {
   StringUtils._();
@@ -143,12 +145,35 @@ abstract final class StringUtils {
     return value.replaceAll(RegExp(r'\s+'), '');
   }
 
-  /// Limits string bytes approximately.
+  /// Limits a string to [maxBytes] UTF-8 bytes.
+  ///
+  /// The old implementation compared the code-unit count against [maxBytes]:
+  /// that counted a CJK character as one byte where UTF-8 stores three, so a
+  /// "100 byte" limit happily answered 300 bytes. The scan walks runes and
+  /// stops before the first character that would overflow the budget.
   static String limitBytes(String value, int maxBytes) {
-    if (value.length <= maxBytes) {
-      return value;
+    if (maxBytes < 0) {
+      return '';
     }
 
-    return value.substring(0, maxBytes);
+    final buffer = StringBuffer();
+
+    var used = 0;
+
+    for (final rune in value.runes) {
+      final char = String.fromCharCode(rune);
+
+      final charBytes = utf8.encode(char).length;
+
+      if (used + charBytes > maxBytes) {
+        break;
+      }
+
+      buffer.write(char);
+
+      used += charBytes;
+    }
+
+    return buffer.toString();
   }
 }

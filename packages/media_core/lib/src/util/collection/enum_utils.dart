@@ -9,14 +9,11 @@ abstract final class EnumUtils {
   /// Example:
   /// `EnumUtils.name(MyEnum.value)` -> `value`
   static String name<T extends Enum>(T value) {
-    final raw = value.toString();
-    final separatorIndex = raw.indexOf('.');
-
-    if (separatorIndex == -1) {
-      return raw;
-    }
-
-    return raw.substring(separatorIndex + 1);
+    // The old implementation derived the name from `toString()`. That holds
+    // for plain enums but lies for enhanced enums that override `toString()`
+    // (the override, not the declared name, came back). Every enum carries
+    // the declared name on `.name`, which is what this contract promises.
+    return value.name;
   }
 
   /// Returns the enum name in lowercase.

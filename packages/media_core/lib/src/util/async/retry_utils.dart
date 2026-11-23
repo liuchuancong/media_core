@@ -55,17 +55,43 @@ abstract final class RetryUtils {
     Duration initialDelay = const Duration(milliseconds: 200),
     Duration maxDelay = const Duration(seconds: 10),
     double multiplier = 2,
-  }) {
-    // No `catchError` wrapper that only rethrows: it turned the thrown value
-    // into `dynamic` (the analyzer rightly calls that an error) and changed
-    // nothing about who sees the failure.
-    return run(
-      action,
-      maxAttempts: maxAttempts,
-      shouldRetry: (error, stackTrace, attempt) {
-        return true;
-      },
-    );
+  }) async {
+    if (maxAttempts <= 0) {
+      throw ArgumentError.value(maxAttempts, 'maxAttempts', 'must be greater than zero');
+    }
+
+    if (multiplier <= 0) {
+      throw ArgumentError.value(multiplier, 'multiplier', 'must be greater than zero');
+    }
+
+    // The delay parameters used to be dead: this delegated to [run] with no
+    // delay, so "exponential backoff" retried at full speed. Each failed
+    // attempt now waits its own geometric share before the next one.
+    var delay = initialDelay;
+
+    Object? lastError;
+    StackTrace? lastStackTrace;
+
+    for (var attempt = 1; attempt <= maxAttempts; attempt++) {
+      try {
+        return await action();
+      } on Object catch (error, stackTrace) {
+        lastError = error;
+        lastStackTrace = stackTrace;
+
+        if (attempt >= maxAttempts) {
+          break;
+        }
+
+        await Future<void>.delayed(delay);
+
+        final next = Duration(milliseconds: (delay.inMilliseconds * multiplier).toInt());
+
+        delay = next > maxDelay ? maxDelay : next;
+      }
+    }
+
+    Error.throwWithStackTrace(lastError!, lastStackTrace!);
   }
 
   /// Calculates exponential retry delay.
@@ -80,16 +106,19 @@ abstract final class RetryUtils {
 
     var duration = Duration(milliseconds: milliseconds.toInt());
 
-    if (duration > max) {
-      duration = max;
-    }
-
     if (jitter) {
       final random = Random();
 
       final offset = random.nextInt(duration.inMilliseconds ~/ 2 + 1);
 
       duration += Duration(milliseconds: offset);
+    }
+
+    // The cap is applied after the jitter: jitter used to be added on top of
+    // the clamped value, letting `backoff` answer up to 1.5x `max` — a cap
+    // that only capped the unjittered part is not a cap.
+    if (duration > max) {
+      duration = max;
     }
 
     return duration;

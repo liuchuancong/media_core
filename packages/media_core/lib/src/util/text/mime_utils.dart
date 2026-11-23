@@ -175,7 +175,11 @@ abstract final class MimeUtils {
   }
 
   /// Returns default MIME type.
+  ///
+  /// A null path falls through to the octet-stream default: the whole point
+  /// of this method is a safe fallback, and the old `path!` crashed on
+  /// exactly the unknown input it exists to absorb.
   static String defaultType(String? path) {
-    return lookup(path!) ?? 'application/octet-stream';
+    return lookup(path ?? '') ?? 'application/octet-stream';
   }
 }
