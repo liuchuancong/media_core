@@ -3,6 +3,7 @@
 #include <windowsx.h>  // GET_X_LPARAM / GET_Y_LPARAM
 
 #include <algorithm>
+#include <cmath>
 
 namespace media_core_audio {
 namespace {
@@ -12,13 +13,6 @@ constexpr wchar_t kWindowClassName[] = L"MediaCoreDesktopLyricWindow";
 /// How long the overlay stays interactive after a lock request, so the user
 /// sees what happened before it becomes click-through.
 constexpr ULONGLONG kLockHintMillis = 2000;
-
-Gdiplus::Color ToColor(std::uint32_t argb) {
-  return Gdiplus::Color(static_cast<BYTE>((argb >> 24) & 0xFF),
-                        static_cast<BYTE>((argb >> 16) & 0xFF),
-                        static_cast<BYTE>((argb >> 8) & 0xFF),
-                        static_cast<BYTE>(argb & 0xFF));
-}
 
 /// [argb] with its alpha scaled by [scale] (0…1).
 Gdiplus::Color WithAlpha(std::uint32_t argb, double scale) {
@@ -151,80 +145,107 @@ void BuildRoundedBarPath(Gdiplus::GraphicsPath& path, float x, float y, float w,
 /// Draws one of the overlay's buttons.
 ///
 /// Geometric shapes rather than an icon font: a missing icon font renders as a
-/// box, while a triangle plus a bar always reads as "play" and "skip".
+/// box, while clean vector geometry scales crisply at any DPI and stays
+/// proportional inside its hit target.
 void DrawGlyph(Gdiplus::Graphics& graphics, const std::string& action,
-               const Gdiplus::RectF& box, const Gdiplus::Color& color) {
+               const Gdiplus::RectF& box, const Gdiplus::Color& color,
+               float dpi_scale) {
   Gdiplus::SolidBrush brush(color);
-  Gdiplus::Pen pen(color, 2.0f);
+  const float stroke = std::max(1.25f, 1.65f * dpi_scale);
+  Gdiplus::Pen pen(color, stroke);
   pen.SetLineJoin(Gdiplus::LineJoinRound);
+  pen.SetStartCap(Gdiplus::LineCapRound);
+  pen.SetEndCap(Gdiplus::LineCapRound);
 
   graphics.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
 
   const float cx = box.X + box.Width / 2.0f;
   const float cy = box.Y + box.Height / 2.0f;
-  const float size = std::min(box.Width, box.Height) * 0.5f;
+  // Half of the visual glyph box (~48% of the hit target) leaves crisp
+  // breathing room inside each circular hover pill.
+  const float r = std::min(box.Width, box.Height) * 0.24f;
 
   if (action == "toggle_play") {
+    // Optically shifted slightly right so the triangle looks centred inside
+    // its circular button.
     Gdiplus::GraphicsPath path;
     const Gdiplus::PointF points[3] = {
-        Gdiplus::PointF(cx - size * 0.6f, cy - size),
-        Gdiplus::PointF(cx - size * 0.6f, cy + size),
-        Gdiplus::PointF(cx + size * 0.9f, cy)};
+        Gdiplus::PointF(cx - r * 0.42f, cy - r * 0.78f),
+        Gdiplus::PointF(cx - r * 0.42f, cy + r * 0.78f),
+        Gdiplus::PointF(cx + r * 0.72f, cy)};
     path.AddPolygon(points, 3);
     graphics.FillPath(&brush, &path);
+    Gdiplus::Pen round_join(color, std::max(1.0f, 1.2f * dpi_scale));
+    round_join.SetLineJoin(Gdiplus::LineJoinRound);
+    graphics.DrawPath(&round_join, &path);
 
     return;
   }
 
   if (action == "toggle_pause") {
-    FillRoundedBar(graphics, cx - size * 0.7f, cy - size, size * 0.5f,
-                   size * 2.0f, size * 0.14f, &brush);
-    FillRoundedBar(graphics, cx + size * 0.2f, cy - size, size * 0.5f,
-                   size * 2.0f, size * 0.14f, &brush);
+    const float bar_w = r * 0.44f;
+    const float bar_h = r * 1.48f;
+    const float bar_gap = r * 0.34f;
+    const float radius = bar_w * 0.45f;
+    FillRoundedBar(graphics, cx - bar_gap * 0.5f - bar_w, cy - bar_h * 0.5f,
+                   bar_w, bar_h, radius, &brush);
+    FillRoundedBar(graphics, cx + bar_gap * 0.5f, cy - bar_h * 0.5f, bar_w,
+                   bar_h, radius, &brush);
 
     return;
   }
 
   if (action == "previous" || action == "next") {
-    const float direction = action == "previous" ? -1.0f : 1.0f;
+    // `previous` points left (|<): bar on the left, triangle tip on the left.
+    // `next` points right (>|): triangle tip on the right, bar on the right.
+    const float dir = action == "next" ? 1.0f : -1.0f;
+    const float bar_w = r * 0.28f;
+    const float bar_h = r * 1.44f;
+    const float bar_x =
+        dir > 0.0f ? (cx + r * 0.52f) : (cx - r * 0.52f - bar_w);
+    FillRoundedBar(graphics, bar_x, cy - bar_h * 0.5f, bar_w, bar_h,
+                   bar_w * 0.45f, &brush);
 
     Gdiplus::GraphicsPath path;
     const Gdiplus::PointF points[3] = {
-        Gdiplus::PointF(cx + direction * size * 0.9f, cy - size),
-        Gdiplus::PointF(cx + direction * size * 0.9f, cy + size),
-        Gdiplus::PointF(cx - direction * size * 0.4f, cy)};
+        Gdiplus::PointF(cx - dir * r * 0.74f, cy - r * 0.70f),
+        Gdiplus::PointF(cx - dir * r * 0.74f, cy + r * 0.70f),
+        Gdiplus::PointF(cx + dir * r * 0.36f, cy)};
     path.AddPolygon(points, 3);
     graphics.FillPath(&brush, &path);
-
-    // The bar that turns a triangle into a skip button.
-    graphics.FillRectangle(&brush,
-                           cx - direction * size * 1.1f - size * 0.12f,
-                           cy - size, size * 0.24f, size * 2.0f);
+    Gdiplus::Pen round_join(color, std::max(0.9f, 1.0f * dpi_scale));
+    round_join.SetLineJoin(Gdiplus::LineJoinRound);
+    graphics.DrawPath(&round_join, &path);
 
     return;
   }
 
   if (action == "close") {
-    pen.SetStartCap(Gdiplus::LineCapRound);
-    pen.SetEndCap(Gdiplus::LineCapRound);
-    graphics.DrawLine(&pen, cx - size * 0.6f, cy - size * 0.6f,
-                      cx + size * 0.6f, cy + size * 0.6f);
-    graphics.DrawLine(&pen, cx + size * 0.6f, cy - size * 0.6f,
-                      cx - size * 0.6f, cy + size * 0.6f);
+    const float arm = r * 0.62f;
+    graphics.DrawLine(&pen, cx - arm, cy - arm, cx + arm, cy + arm);
+    graphics.DrawLine(&pen, cx + arm, cy - arm, cx - arm, cy + arm);
 
     return;
   }
 
-  // "lock": a padlock — body plus shackle.
-  const float body_width = size * 1.3f;
-  const float body_height = size * 0.9f;
+  // "lock": proportional padlock — rounded body + centred U-shackle, all
+  // well within [-r, +r].
+  const float body_w = r * 1.24f;
+  const float body_h = r * 0.86f;
+  const float body_y = cy - r * 0.04f;
+  FillRoundedBar(graphics, cx - body_w * 0.5f, body_y, body_w, body_h,
+                 r * 0.22f, &brush);
 
-  FillRoundedBar(graphics, cx - body_width / 2.0f, cy - body_height * 0.15f,
-                 body_width, body_height, size * 0.14f, &brush);
-
-  const Gdiplus::RectF shackle(cx - body_width * 0.35f, cy - size * 1.15f,
-                               body_width * 0.7f, body_height * 1.4f);
-  graphics.DrawArc(&pen, shackle, 180.0f, 180.0f);
+  const float shackle_w = body_w * 0.60f;
+  const float shackle_h = r * 0.88f;
+  const float shackle_x = cx - shackle_w * 0.5f;
+  const float shackle_y = body_y - shackle_h * 0.62f;
+  graphics.DrawArc(&pen, shackle_x, shackle_y, shackle_w, shackle_h, 180.0f,
+                   180.0f);
+  graphics.DrawLine(&pen, shackle_x, shackle_y + shackle_h * 0.5f, shackle_x,
+                    body_y + r * 0.08f);
+  graphics.DrawLine(&pen, shackle_x + shackle_w, shackle_y + shackle_h * 0.5f,
+                    shackle_x + shackle_w, body_y + r * 0.08f);
 }
 
 /// Shapes the capsule path; fill and outline both start here.
@@ -365,9 +386,13 @@ void DesktopLyricWindow::SetLevels(double momentary, double short_term,
 
 void DesktopLyricWindow::Update(const LyricWindowState& state) {
   const HWND hwnd = hwnd_.load();
+  bool metrics_changed = false;
 
   {
     std::lock_guard<std::mutex> lock(mutex_);
+    metrics_changed = state_.font_size != state.font_size ||
+                      state_.line_gap != state.line_gap ||
+                      state_.vertical != state.vertical;
     state_.text = state.text;
     state_.translation = state.translation;
     state_.next_line = state.next_line;
@@ -402,6 +427,7 @@ void DesktopLyricWindow::Update(const LyricWindowState& state) {
     state_.line_gap = state.line_gap;
     state_.bold_line = state.bold_line;
     state_.bold_extended = state.bold_extended;
+    state_.vertical = state.vertical;
 
     // `locked` and `visible` are owned by this class: locking has to run the
     // hint timer here, and visibility belongs to Show()/Hide().
@@ -427,7 +453,9 @@ void DesktopLyricWindow::Update(const LyricWindowState& state) {
   }
 
   if (hwnd) {
-    ::PostMessage(hwnd, kMessageStateChanged, 0, 0);
+    ::PostMessage(hwnd,
+                  metrics_changed ? kMessageBoundsChanged : kMessageStateChanged,
+                  0, 0);
   }
 }
 
@@ -445,6 +473,75 @@ void DesktopLyricWindow::SetBounds(int x, int y, int width, int height) {
   }
 }
 
+void DesktopLyricWindow::UpdateAutoBounds(const LyricWindowState& state) {
+  const HWND hwnd = hwnd_.load();
+  if (!hwnd) {
+    return;
+  }
+
+  {
+    std::lock_guard<std::mutex> lock(mutex_);
+    if (bounds_explicit_) {
+      return;
+    }
+  }
+
+  RECT work_area{};
+  ::SystemParametersInfo(SPI_GETWORKAREA, 0, &work_area, 0);
+  const int work_w = std::max(400, static_cast<int>(work_area.right - work_area.left));
+  const int work_h = std::max(300, static_cast<int>(work_area.bottom - work_area.top));
+
+  int desired_w = 0;
+  int desired_h = 0;
+  if (state.vertical) {
+    desired_w = std::clamp(
+        static_cast<int>((state.font_size * 3.8 + 96.0) * dpi_scale_),
+        static_cast<int>(260.0f * dpi_scale_), work_w / 2);
+    desired_h = std::clamp(static_cast<int>(520.0f * dpi_scale_),
+                           static_cast<int>(360.0f * dpi_scale_),
+                           work_h - 80);
+  } else {
+    desired_w = std::clamp(static_cast<int>(820.0f * dpi_scale_), 420,
+                           work_w - 64);
+    // Fit the hover control pill (54dp), main lyric line, line gap, secondary
+    // line, and the compact hover progress strip (34dp) without clipping.
+    const double needed_dp = 54.0 + state.font_size * 1.35 + state.line_gap +
+                             state.font_size * 0.56 + 40.0;
+    desired_h = std::clamp(static_cast<int>(needed_dp * dpi_scale_),
+                           static_cast<int>(184.0f * dpi_scale_),
+                           std::max(static_cast<int>(220.0f * dpi_scale_),
+                                    work_h / 2));
+  }
+
+  RECT current{};
+  ::GetWindowRect(hwnd, &current);
+  const int cur_w = current.right - current.left;
+  const int cur_h = current.bottom - current.top;
+  if (std::abs(cur_w - desired_w) < 2 && std::abs(cur_h - desired_h) < 2) {
+    return;
+  }
+
+  // Keep the window centred horizontally and anchored near its current bottom
+  // edge so changing font size feels stable rather than jumping down.
+  const int center_x = (current.left + current.right) / 2;
+  int next_x = std::clamp(center_x - desired_w / 2,
+                          static_cast<int>(work_area.left) + 16,
+                          std::max(static_cast<int>(work_area.left) + 16,
+                                   static_cast<int>(work_area.right) - desired_w - 16));
+  int next_y = std::clamp(static_cast<int>(current.bottom) - desired_h,
+                          static_cast<int>(work_area.top) + 16,
+                          std::max(static_cast<int>(work_area.top) + 16,
+                                   static_cast<int>(work_area.bottom) - desired_h - 16));
+
+  {
+    std::lock_guard<std::mutex> lock(mutex_);
+    bounds_ = RECT{next_x, next_y, next_x + desired_w, next_y + desired_h};
+  }
+
+  ::SetWindowPos(hwnd, HWND_TOPMOST, next_x, next_y, desired_w, desired_h,
+                 SWP_NOACTIVATE);
+}
+
 void DesktopLyricWindow::ThreadMain() {
   EnsureGdiplus();
   EnsureWindowClass();
@@ -460,15 +557,25 @@ void DesktopLyricWindow::ThreadMain() {
       RECT work_area{};
       ::SystemParametersInfo(SPI_GETWORKAREA, 0, &work_area, 0);
 
-      // RECT members are LONG, so the expression has to come back to int for
-      // std::min to find an overload.
-      const int width = std::min(
-          900, static_cast<int>(work_area.right - work_area.left) - 80);
-      const int height = 150;
-      const int x =
-          work_area.left + ((work_area.right - work_area.left) - width) / 2;
-      const int y = work_area.bottom - height -
-                    static_cast<int>((work_area.bottom - work_area.top) * 0.12);
+      HDC screen_dc = ::GetDC(nullptr);
+      const float initial_dpi =
+          screen_dc ? static_cast<float>(::GetDeviceCaps(screen_dc, LOGPIXELSX)) / 96.0f
+                    : 1.0f;
+      if (screen_dc) {
+        ::ReleaseDC(nullptr, screen_dc);
+      }
+
+      const int work_w = std::max(400, static_cast<int>(work_area.right - work_area.left));
+      const int work_h = std::max(300, static_cast<int>(work_area.bottom - work_area.top));
+      const int width = std::clamp(static_cast<int>(820.0f * initial_dpi), 420,
+                                   work_w - 64);
+      const double needed_dp = 54.0 + state_.font_size * 1.35 + state_.line_gap +
+                               state_.font_size * 0.56 + 40.0;
+      const int height = std::clamp(static_cast<int>(needed_dp * initial_dpi),
+                                    static_cast<int>(184.0f * initial_dpi),
+                                    work_h / 2);
+      const int x = work_area.left + (work_w - width) / 2;
+      const int y = work_area.bottom - height - static_cast<int>(work_h * 0.10);
 
       bounds_ = RECT{x, y, x + width, y + height};
     }
@@ -534,8 +641,8 @@ void DesktopLyricWindow::CreateGrip() {
     return;
   }
 
-  const int width = static_cast<int>(18.0f * dpi_scale_);
-  const int height = static_cast<int>(64.0f * dpi_scale_);
+  const int width = static_cast<int>(30.0f * dpi_scale_);
+  const int height = static_cast<int>(36.0f * dpi_scale_);
 
   grip_hwnd_ = ::CreateWindowEx(
       WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_LAYERED,
@@ -575,12 +682,13 @@ void DesktopLyricWindow::UpdateGrip() {
   RECT main{};
   ::GetWindowRect(hwnd, &main);
 
-  const int width = static_cast<int>(18.0f * dpi_scale_);
-  const int height = static_cast<int>(64.0f * dpi_scale_);
+  const int rest_width = static_cast<int>(30.0f * dpi_scale_);
+  const int height = static_cast<int>(36.0f * dpi_scale_);
+  const int gap = static_cast<int>(6.0f * dpi_scale_);
   const RECT wanted_bounds{
-      main.right,
+      main.right + gap,
       main.top + ((main.bottom - main.top) - height) / 2,
-      main.right + width,
+      main.right + gap + rest_width,
       main.top + ((main.bottom - main.top) + height) / 2,
   };
 
@@ -591,7 +699,7 @@ void DesktopLyricWindow::UpdateGrip() {
   grip_bounds_ = wanted_bounds;
 
   ::SetWindowPos(grip_hwnd_, HWND_TOPMOST, wanted_bounds.left,
-                 wanted_bounds.top, width, height, SWP_NOACTIVATE);
+                 wanted_bounds.top, rest_width, height, SWP_NOACTIVATE);
 
   if (!grip_visible_) {
     ::ShowWindow(grip_hwnd_, SW_SHOWNOACTIVATE);
@@ -610,7 +718,10 @@ void DesktopLyricWindow::PaintGrip() {
 
   const int width = window_rect.right - window_rect.left;
   const int height = window_rect.bottom - window_rect.top;
-  const float tab_width = 18.0f * dpi_scale_;
+  const float inset = 1.0f * dpi_scale_;
+  const float pill_w = std::max(1.0f, static_cast<float>(width) - inset * 2.0f);
+  const float pill_h = std::max(1.0f, static_cast<float>(height) - inset * 2.0f);
+  const float radius = pill_h * 0.5f;
 
   HDC screen_dc = ::GetDC(nullptr);
   HDC memory_dc = ::CreateCompatibleDC(screen_dc);
@@ -640,71 +751,57 @@ void DesktopLyricWindow::PaintGrip() {
   {
     Gdiplus::Graphics graphics(memory_dc);
     graphics.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
+    graphics.SetTextRenderingHint(Gdiplus::TextRenderingHintAntiAlias);
     graphics.Clear(Gdiplus::Color(0, 0, 0, 0));
 
-    // The tab: a dark pill — present but never loud.
-    const float radius = tab_width / 2.0f;
-    Gdiplus::GraphicsPath pill;
-    pill.AddArc(0.0f, 0.0f, radius * 2.0f, radius * 2.0f, 180.0f, 90.0f);
-    pill.AddArc(tab_width - radius * 2.0f, 0.0f, radius * 2.0f, radius * 2.0f,
-                270.0f, 90.0f);
-    pill.AddArc(tab_width - radius * 2.0f,
-                static_cast<Gdiplus::REAL>(height) - radius * 2.0f,
-                radius * 2.0f, radius * 2.0f, 0.0f, 90.0f);
-    pill.AddArc(0.0f, static_cast<Gdiplus::REAL>(height) - radius * 2.0f,
-                radius * 2.0f, radius * 2.0f, 90.0f, 90.0f);
-    pill.CloseFigure();
+    // One unified dark-glass capsule: compact lock chip at rest, expands
+    // smoothly into `[🔒 点击解锁]` on hover without any seam.
+    Gdiplus::GraphicsPath capsule;
+    BuildRoundedBarPath(capsule, inset, inset, pill_w, pill_h, radius);
 
-    const BYTE pill_alpha = grip_hovered_ ? 0x66 : 0x3C;
-    Gdiplus::SolidBrush background(Gdiplus::Color(pill_alpha, 0, 0, 0));
-    graphics.FillPath(&background, &pill);
+    const BYTE bg_alpha = grip_hovered_ ? 0xDC : 0x8C;
+    Gdiplus::LinearGradientBrush fill(
+        Gdiplus::RectF(inset, inset, pill_w, pill_h),
+        Gdiplus::Color(bg_alpha, 28, 32, 42),
+        Gdiplus::Color(bg_alpha, 16, 19, 26),
+        Gdiplus::LinearGradientModeVertical);
+    graphics.FillPath(&fill, &capsule);
 
-    const BYTE glyph_alpha = grip_hovered_ ? 0xFF : 0xC0;
-    const Gdiplus::RectF glyph_box(tab_width * 0.25f, height * 0.3f,
-                                   tab_width * 0.5f, height * 0.4f);
+    Gdiplus::Pen edge(
+        Gdiplus::Color(grip_hovered_ ? 0x46 : 0x28, 255, 255, 255),
+        std::max(1.0f, dpi_scale_));
+    graphics.DrawPath(&edge, &capsule);
+
+    const float icon_slot = 28.0f * dpi_scale_;
+    const Gdiplus::RectF glyph_box(
+        grip_hovered_ ? (6.0f * dpi_scale_) : ((width - icon_slot) * 0.5f),
+        (height - icon_slot) * 0.5f, icon_slot, icon_slot);
     DrawGlyph(graphics, "lock", glyph_box,
-              Gdiplus::Color(glyph_alpha, 255, 255, 255));
+              grip_hovered_ ? Gdiplus::Color(0xFF, 147, 197, 253)
+                            : Gdiplus::Color(0xD8, 226, 232, 244),
+              dpi_scale_);
 
     if (grip_hovered_) {
-      // The tab grows a bubble naming what the tap does — an affordance
-      // nobody has to guess at.
-      const float bubble_x = tab_width - 6.0f * dpi_scale_;
-      const float bubble_height = 32.0f * dpi_scale_;
-      const float bubble_y = (height - bubble_height) / 2.0f;
-      const float bubble_width =
-          static_cast<float>(width) - bubble_x - 2.0f * dpi_scale_;
-
-      Gdiplus::GraphicsPath bubble;
-      BuildRoundedBarPath(bubble, bubble_x, bubble_y, bubble_width,
-                          bubble_height, 9.0f * dpi_scale_);
-
-      Gdiplus::SolidBrush bubble_fill(Gdiplus::Color(0xB4, 14, 16, 20));
-      graphics.FillPath(&bubble_fill, &bubble);
-
-      Gdiplus::Pen bubble_edge(Gdiplus::Color(0x30, 255, 255, 255),
-                               dpi_scale_);
-      graphics.DrawPath(&bubble_edge, &bubble);
-
-      // "点击解锁" as universal-character escapes: the source stays
-      // ASCII-clean whatever code page the compiler picks.
+      // "点击解锁" as universal-character escapes.
       const wchar_t* label = L"\u70b9\u51fb\u89e3\u9501";
       const std::wstring resolved = EffectiveFontFamily(state_.font_family);
       const Gdiplus::FontFamily effective(resolved.c_str());
 
       Gdiplus::StringFormat format;
-      format.SetAlignment(Gdiplus::StringAlignmentCenter);
+      format.SetAlignment(Gdiplus::StringAlignmentNear);
       format.SetLineAlignment(Gdiplus::StringAlignmentCenter);
       format.SetFormatFlags(Gdiplus::StringFormatFlagsNoWrap |
                             Gdiplus::StringFormatFlagsNoClip);
 
+      const float text_x = glyph_box.X + glyph_box.Width - 2.0f * dpi_scale_;
+      const float text_w =
+          std::max(1.0f, static_cast<float>(width) - text_x - 10.0f * dpi_scale_);
       Gdiplus::GraphicsPath text;
       text.AddString(label, -1, &effective, Gdiplus::FontStyleRegular,
                      12.0f * dpi_scale_,
-                     Gdiplus::RectF(bubble_x, bubble_y, bubble_width,
-                                    bubble_height),
-                     &format);
+                     Gdiplus::RectF(text_x, inset, text_w, pill_h), &format);
 
-      Gdiplus::SolidBrush text_brush(Gdiplus::Color(0xE6, 255, 255, 255));
+      Gdiplus::SolidBrush text_brush(Gdiplus::Color(0xF0, 241, 245, 249));
       graphics.FillPath(&text_brush, &text);
     }
   }
@@ -740,14 +837,13 @@ LRESULT DesktopLyricWindow::GripWindowProc(HWND hwnd, UINT message,
         track.hwndTrack = hwnd;
         ::TrackMouseEvent(&track);
 
-        // The tab grows a bubble naming the tap; it shrinks back on leave.
+        // Expand the capsule to fit `[🔒 点击解锁]` cleanly.
         const float text_width = MeasureTextWidth(
             L"\u70b9\u51fb\u89e3\u9501", state_.font_family,
             12.0f * dpi_scale_);
-        const int width = static_cast<int>(18.0f * dpi_scale_ + text_width +
-                                           20.0f * dpi_scale_);
+        const int width = static_cast<int>(44.0f * dpi_scale_ + text_width);
         ::SetWindowPos(hwnd, HWND_TOPMOST, 0, 0, width,
-                       static_cast<int>(64.0f * dpi_scale_),
+                       static_cast<int>(36.0f * dpi_scale_),
                        SWP_NOMOVE | SWP_NOACTIVATE);
 
         ApplyClickThrough();
@@ -761,8 +857,8 @@ LRESULT DesktopLyricWindow::GripWindowProc(HWND hwnd, UINT message,
     case WM_MOUSELEAVE: {
       grip_hovered_ = false;
       ::SetWindowPos(hwnd, HWND_TOPMOST, 0, 0,
-                     static_cast<int>(18.0f * dpi_scale_),
-                     static_cast<int>(64.0f * dpi_scale_),
+                     static_cast<int>(30.0f * dpi_scale_),
+                     static_cast<int>(36.0f * dpi_scale_),
                      SWP_NOMOVE | SWP_NOACTIVATE);
       PaintGrip();
 
@@ -835,16 +931,24 @@ LRESULT DesktopLyricWindow::WindowProc(HWND hwnd, UINT message,
 
       if (message == kMessageBoundsChanged) {
         RECT bounds{};
+        bool is_explicit = false;
+        LyricWindowState snapshot;
 
         {
           std::lock_guard<std::mutex> lock(mutex_);
           bounds = bounds_;
+          is_explicit = bounds_explicit_;
+          snapshot = state_;
         }
 
-        // SWP_NOACTIVATE keeps the overlay from stealing focus.
-        ::SetWindowPos(hwnd, HWND_TOPMOST, bounds.left, bounds.top,
-                       bounds.right - bounds.left, bounds.bottom - bounds.top,
-                       SWP_NOACTIVATE);
+        if (is_explicit) {
+          // SWP_NOACTIVATE keeps the overlay from stealing focus.
+          ::SetWindowPos(hwnd, HWND_TOPMOST, bounds.left, bounds.top,
+                         bounds.right - bounds.left, bounds.bottom - bounds.top,
+                         SWP_NOACTIVATE);
+        } else {
+          UpdateAutoBounds(snapshot);
+        }
       }
 
       if (message == kMessageShow) {
@@ -957,6 +1061,7 @@ LRESULT DesktopLyricWindow::WindowProc(HWND hwnd, UINT message,
       pressed_action_ = HitTestControls(x, y);
 
       if (!pressed_action_.empty()) {
+        Paint();
         return 0;
       }
 
@@ -984,6 +1089,7 @@ LRESULT DesktopLyricWindow::WindowProc(HWND hwnd, UINT message,
       if (!pressed_action_.empty()) {
         const std::string action = pressed_action_;
         pressed_action_.clear();
+        Paint();
 
         SetPendingAction(action);
       }
@@ -1142,7 +1248,7 @@ void DesktopLyricWindow::Paint() {
     // amount 0…1 drives the backdrop, the strip and how far the text sits
     // from the top, so hover reads as the bar sliding out, not snapping in.
     const bool wants_chrome =
-        controls_visible_ && (hovered_ || lock_hint_active_ || revealed_);
+        controls_visible_ && (hovered_ || revealed_) && !lock_hint_active_;
     const float chrome_target = wants_chrome ? 1.0f : 0.0f;
 
     if (strip_anim_ != chrome_target) {
@@ -1160,32 +1266,64 @@ void DesktopLyricWindow::Paint() {
     const float eased =
         strip_anim_ * strip_anim_ * (3.0f - 2.0f * strip_anim_);
 
-    // No whole-window backdrop: the control strip carries its own pill, and
-    // a grey card behind the words only dulled them — the glow and shadow
-    // already carry legibility over any wallpaper.
+    // Subtle rounded drag surface on hover so the draggable bounds are clear;
+    // at rest (`eased == 0`) the lyrics float directly over the desktop.
+    if (eased > 0.004f) {
+      const float frame_inset = 4.0f * dpi_scale_;
+      const float frame_w = std::max(1.0f, static_cast<float>(width) - frame_inset * 2.0f);
+      const float frame_h = std::max(1.0f, static_cast<float>(height) - frame_inset * 2.0f);
+      Gdiplus::GraphicsPath frame;
+      BuildRoundedBarPath(frame, frame_inset, frame_inset, frame_w, frame_h,
+                          16.0f * dpi_scale_);
+      Gdiplus::SolidBrush frame_fill(
+          Gdiplus::Color(static_cast<BYTE>(44 * eased), 12, 15, 22));
+      graphics.FillPath(&frame_fill, &frame);
+      Gdiplus::Pen frame_edge(
+          Gdiplus::Color(static_cast<BYTE>(28 * eased), 255, 255, 255),
+          std::max(1.0f, dpi_scale_));
+      graphics.DrawPath(&frame_edge, &frame);
+    }
 
     LayoutControls();
 
     const float base = static_cast<float>(state.font_size) * dpi_scale_;
-    // The pill card bottoms out around 40 px when fully revealed; the text
-    // clears it with a breath to spare.
-    const float top = (8.0f + 34.0f * eased) * dpi_scale_;
+    // Reserve clean headroom for the 42dp floating pill when hovered (or the
+    // 34dp lock toast while locking) so text never collides with chrome.
+    const float top_chrome_offset =
+        lock_hint_active_ ? 46.0f : (10.0f + 44.0f * eased);
+    const float top = top_chrome_offset * dpi_scale_;
 
     if (eased > 0.004f) {
       DrawControls(graphics, state, eased);
     }
 
-    const float text_height = base * 1.3f;
+    // Harmonize secondary text tint softly with the user's chosen lyric colour.
+    const auto blend_secondary = [](std::uint32_t primary, BYTE alpha) {
+      const BYTE pr = static_cast<BYTE>((primary >> 16) & 0xFF);
+      const BYTE pg = static_cast<BYTE>((primary >> 8) & 0xFF);
+      const BYTE pb = static_cast<BYTE>(primary & 0xFF);
+      const BYTE r = static_cast<BYTE>((255 * 3 + pr) / 4);
+      const BYTE g = static_cast<BYTE>((255 * 3 + pg) / 4);
+      const BYTE b = static_cast<BYTE>((255 * 3 + pb) / 4);
+      return (static_cast<std::uint32_t>(alpha) << 24) |
+             (static_cast<std::uint32_t>(r) << 16) |
+             (static_cast<std::uint32_t>(g) << 8) |
+             static_cast<std::uint32_t>(b);
+    };
+    const std::uint32_t translation_color = blend_secondary(state.text_color, 0xDC);
+    const std::uint32_t next_line_color = blend_secondary(state.text_color, 0x8A);
+
+    const float text_height = base * 1.28f;
     const float line_gap = static_cast<float>(state.line_gap) * dpi_scale_;
+    const float bottom_reserve = (eased > 0.004f ? 34.0f : 12.0f) * dpi_scale_;
+    const float bottom_limit = static_cast<float>(height) - bottom_reserve;
 
     if (state.vertical) {
       // Vertical-rl: the slots sit side by side, the current line owning the
-      // right edge, each slot's columns flowing leftwards. The progress strip
-      // keeps the bottom, the control strip keeps the top.
-      const float column_area = std::max(
-          40.0f * dpi_scale_,
-          static_cast<float>(height) - top - 40.0f * dpi_scale_);
-      const float inset = 16.0f * dpi_scale_;
+      // right edge, each slot's columns flowing leftwards.
+      const float column_area =
+          std::max(40.0f * dpi_scale_, bottom_limit - top);
+      const float inset = 18.0f * dpi_scale_;
       float right = static_cast<float>(width) - inset;
 
       const float main_taken = DrawVerticalLine(
@@ -1196,13 +1334,13 @@ void DesktopLyricWindow::Paint() {
       if (state.has_lyrics && !state.translation.empty()) {
         const float taken = DrawVerticalLine(
             graphics, state.translation, right, top, column_area,
-            base * 0.42f, state.bold_extended, 0xCCFFFFFF, state);
+            base * 0.44f, state.bold_extended, translation_color, state);
         right -= taken + line_gap;
       }
 
-      if (state.has_lyrics && !state.next_line.empty() && width > 120) {
+      if (state.has_lyrics && !state.next_line.empty() && width > 140) {
         DrawVerticalLine(graphics, state.next_line, right, top, column_area,
-                         base * 0.34f, false, 0x88FFFFFF, state);
+                         base * 0.36f, false, next_line_color, state);
       }
     } else {
       // A new line crossfades in place over the old one: a lyric that snaps
@@ -1239,33 +1377,72 @@ void DesktopLyricWindow::Paint() {
       float cursor = top + text_height + line_gap;
 
       if (state.has_lyrics && !state.translation.empty()) {
-        DrawLine(graphics, state.translation,
-                 Gdiplus::RectF(0.0f, cursor, static_cast<Gdiplus::REAL>(width),
-                                base * 0.55f),
-                 base * 0.42f, state.bold_extended, 0xCCFFFFFF, state);
-        cursor += base * 0.55f + line_gap;
+        const float trans_h = base * 0.54f;
+        if (cursor + trans_h * 0.6f <= bottom_limit) {
+          DrawLine(graphics, state.translation,
+                   Gdiplus::RectF(0.0f, cursor, static_cast<Gdiplus::REAL>(width),
+                                  trans_h),
+                   base * 0.44f, state.bold_extended, translation_color, state);
+          cursor += trans_h + line_gap * 0.7f;
+        }
       }
 
-      if (state.has_lyrics && !state.next_line.empty() && height > 120) {
-        DrawLine(graphics, state.next_line,
-                 Gdiplus::RectF(0.0f, cursor, static_cast<Gdiplus::REAL>(width),
-                                base * 0.45f),
-                 base * 0.34f, false, 0x66FFFFFF, state);
+      if (state.has_lyrics && !state.next_line.empty()) {
+        const float next_h = base * 0.46f;
+        if (cursor + next_h <= bottom_limit) {
+          DrawLine(graphics, state.next_line,
+                   Gdiplus::RectF(0.0f, cursor, static_cast<Gdiplus::REAL>(width),
+                                  next_h),
+                   base * 0.36f, false, next_line_color, state);
+        }
       }
     }
 
     if (lock_hint_active_) {
-      DrawLine(graphics, L"Locked",
-               Gdiplus::RectF(0.0f, 6.0f * dpi_scale_,
-                              static_cast<Gdiplus::REAL>(width),
-                              22.0f * dpi_scale_),
-               14.0f * dpi_scale_, false, 0xE6FFFFFF, state);
+      // Sleek dark-glass toast capsule: "已锁定 · 悬停右侧锁标解锁"
+      const wchar_t* hint =
+          L"\u5df2\u9501\u5b9a \u00b7 \u60ac\u505c\u53f3\u4fa7\u9501\u6807\u89e3\u9501";
+      const float hint_size = 12.0f * dpi_scale_;
+      const float hint_text_w =
+          MeasureTextWidth(hint, state.font_family, hint_size);
+      const float pill_w =
+          std::min(static_cast<float>(width) - 24.0f * dpi_scale_,
+                   hint_text_w + 34.0f * dpi_scale_);
+      const float pill_h = 32.0f * dpi_scale_;
+      const float pill_x = (static_cast<float>(width) - pill_w) * 0.5f;
+      const float pill_y = 8.0f * dpi_scale_;
+
+      Gdiplus::GraphicsPath toast;
+      BuildRoundedBarPath(toast, pill_x, pill_y, pill_w, pill_h, pill_h * 0.5f);
+      Gdiplus::SolidBrush toast_fill(Gdiplus::Color(0xDC, 18, 22, 30));
+      graphics.FillPath(&toast_fill, &toast);
+      Gdiplus::Pen toast_edge(Gdiplus::Color(0x46, 147, 197, 253),
+                              std::max(1.0f, dpi_scale_));
+      graphics.DrawPath(&toast_edge, &toast);
+
+      const std::wstring resolved = EffectiveFontFamily(state.font_family);
+      const Gdiplus::FontFamily effective(resolved.c_str());
+      Gdiplus::StringFormat format;
+      format.SetAlignment(Gdiplus::StringAlignmentCenter);
+      format.SetLineAlignment(Gdiplus::StringAlignmentCenter);
+      format.SetFormatFlags(Gdiplus::StringFormatFlagsNoWrap |
+                            Gdiplus::StringFormatFlagsNoClip);
+
+      Gdiplus::GraphicsPath label_path;
+      label_path.AddString(hint, -1, &effective, Gdiplus::FontStyleRegular,
+                           hint_size,
+                           Gdiplus::RectF(pill_x, pill_y, pill_w, pill_h),
+                           &format);
+      Gdiplus::SolidBrush label_brush(Gdiplus::Color(0xF2, 226, 238, 255));
+      graphics.FillPath(&label_brush, &label_path);
     }
 
-    // Hover brightens the meters; idle they sit back at half strength —
-    // readable without pulling the eye.
-    DrawProgress(graphics, state, 0.45f + 0.55f * eased);
-    DrawLoudness(graphics, state, 0.45f + 0.55f * eased);
+    // Hover reveals the compact progress & loudness meters cleanly; at rest
+    // the desktop stays uncluttered with lyrics alone.
+    if (eased > 0.004f) {
+      DrawProgress(graphics, state, eased);
+      DrawLoudness(graphics, state, eased);
+    }
   }
 
   // Lock state and bounds may have changed with this repaint; the grip
@@ -1300,86 +1477,100 @@ void DesktopLyricWindow::LayoutControls() {
   }
 
   const float width = static_cast<float>(window.right - window.left);
-  const float size = 26.0f * dpi_scale_;
-  const float gap = 10.0f * dpi_scale_;
-  const float padding = 12.0f * dpi_scale_;
-  const char* actions[] = {"previous", "toggle_play", "next", "lock", "close"};
-  const size_t count = sizeof(actions) / sizeof(actions[0]);
+  const float btn_size = 28.0f * dpi_scale_;
+  const float play_size = 32.0f * dpi_scale_;
+  const float btn_gap = 6.0f * dpi_scale_;
+  const float group_gap = 16.0f * dpi_scale_;  // holds the vertical hairline
+  const float pad_x = 14.0f * dpi_scale_;
+  const float pill_h = 42.0f * dpi_scale_;
+  const float pill_y = 6.0f * dpi_scale_;
+  const float center_y = pill_y + pill_h * 0.5f;
 
-  const float buttons = static_cast<float>(count) * size +
-                        static_cast<float>(count - 1) * gap;
+  // Transport group (previous, toggle_play, next) + divider + utility (lock, close).
+  const float buttons_w =
+      btn_size * 4.0f + play_size + btn_gap * 3.0f + group_gap;
 
-  // The song's name sits left of the buttons when there is one, capped so a
-  // long title can never push the pill past the window.
-  float title_width = 0.0f;
+  // Song title left of the buttons when available, capped cleanly so the pill
+  // stays well inside the window width.
+  float title_slot_w = 0.0f;
+  const float title_gap = 14.0f * dpi_scale_;
+  const float max_title_w =
+      std::max(0.0f, std::min(176.0f * dpi_scale_,
+                              width - buttons_w - pad_x * 2.0f - 48.0f * dpi_scale_));
 
-  if (!state_.title.empty()) {
-    title_width =
-        std::min(MeasureTextWidth(state_.title, state_.font_family,
-                                  12.0f * dpi_scale_) +
-                     10.0f * dpi_scale_,
-                 160.0f * dpi_scale_);
+  if (!state_.title.empty() && max_title_w >= 48.0f * dpi_scale_) {
+    const float measured =
+        MeasureTextWidth(state_.title, state_.font_family, 12.0f * dpi_scale_);
+    title_slot_w = std::min(measured + title_gap, max_title_w);
   }
 
-  const float total = buttons + padding * 2.0f + title_width;
+  const float total = buttons_w + pad_x * 2.0f + title_slot_w;
+  const float pill_x = (width - total) * 0.5f;
+  float x = pill_x + pad_x;
 
-  float x = (width - total) / 2.0f + padding;
-  const float y = 8.0f * dpi_scale_;
-
-  if (title_width > 0.0f) {
-    control_title_rect_ = Gdiplus::RectF(x, y, title_width - 10.0f * dpi_scale_,
-                                         size);
-    x += title_width;
+  if (title_slot_w > 0.0f) {
+    control_title_rect_ = Gdiplus::RectF(
+        x, pill_y, std::max(1.0f, title_slot_w - title_gap), pill_h);
+    x += title_slot_w;
   } else {
     control_title_rect_ = Gdiplus::RectF(0.0f, 0.0f, 0.0f, 0.0f);
   }
 
-  for (size_t index = 0; index < count; index++) {
-    control_hit_areas_.emplace_back(std::string(actions[index]),
-                                    Gdiplus::RectF(x, y, size, size));
-    x += size + gap;
-  }
+  const auto push_btn = [&](const char* name, float s, float extra_gap) {
+    control_hit_areas_.emplace_back(
+        std::string(name), Gdiplus::RectF(x, center_y - s * 0.5f, s, s));
+    x += s + extra_gap;
+  };
 
-  // The card the buttons sit on: one pill rather than marks scattered over
-  // the wallpaper.
-  control_pill_rect_ = Gdiplus::RectF((width - total) / 2.0f,
-                                      y - padding * 0.5f, total,
-                                      size + padding);
+  push_btn("previous", btn_size, btn_gap);
+  push_btn("toggle_play", play_size, btn_gap);
+  push_btn("next", btn_size, group_gap);
+  push_btn("lock", btn_size, btn_gap);
+  push_btn("close", btn_size, 0.0f);
+
+  control_pill_rect_ = Gdiplus::RectF(pill_x, pill_y, total, pill_h);
 }
 
 void DesktopLyricWindow::DrawControls(Gdiplus::Graphics& graphics,
                                       const LyricWindowState& state,
                                       float anim) {
-  // One dark-glass pill carries the strip — near-opaque so the lyrics behind
-  // never bleed through the buttons, with a hairline that lifts the card off
-  // dark wallpapers where a flat fill would disappear.
+  const Gdiplus::RectF& box = control_pill_rect_;
+  const float radius = box.Height * 0.5f;
+
+  // Soft ambient shadow beneath the floating control pill.
   {
-    const Gdiplus::RectF& box = control_pill_rect_;
-    const float radius = box.Height / 2.0f;
+    Gdiplus::GraphicsPath shadow;
+    BuildRoundedBarPath(shadow, box.X, box.Y + 3.0f * dpi_scale_, box.Width,
+                        box.Height, radius);
+    Gdiplus::SolidBrush shadow_brush(
+        Gdiplus::Color(static_cast<BYTE>(64 * anim), 0, 0, 0));
+    graphics.FillPath(&shadow_brush, &shadow);
+  }
 
+  // Dark-frosted glass capsule with subtle vertical depth + top-lit rim.
+  {
     Gdiplus::GraphicsPath pill;
-    pill.AddArc(box.X, box.Y, radius * 2.0f, radius * 2.0f, 180.0f, 90.0f);
-    pill.AddArc(box.X + box.Width - radius * 2.0f, box.Y, radius * 2.0f,
-                radius * 2.0f, 270.0f, 90.0f);
-    pill.AddArc(box.X + box.Width - radius * 2.0f,
-                box.Y + box.Height - radius * 2.0f, radius * 2.0f,
-                radius * 2.0f, 0.0f, 90.0f);
-    pill.AddArc(box.X, box.Y + box.Height - radius * 2.0f, radius * 2.0f,
-                radius * 2.0f, 90.0f, 90.0f);
-    pill.CloseFigure();
+    BuildRoundedBarPath(pill, box.X, box.Y, box.Width, box.Height, radius);
 
-    Gdiplus::SolidBrush fill(
-        Gdiplus::Color(static_cast<BYTE>(0xB4 * anim), 14, 16, 20));
+    Gdiplus::LinearGradientBrush fill(
+        box, Gdiplus::Color(static_cast<BYTE>(226 * anim), 28, 32, 42),
+        Gdiplus::Color(static_cast<BYTE>(238 * anim), 16, 19, 26),
+        Gdiplus::LinearGradientModeVertical);
     graphics.FillPath(&fill, &pill);
 
     Gdiplus::Pen edge(
-        Gdiplus::Color(static_cast<BYTE>(0x30 * anim), 255, 255, 255),
-        dpi_scale_);
+        Gdiplus::Color(static_cast<BYTE>(46 * anim), 255, 255, 255),
+        std::max(1.0f, dpi_scale_));
     graphics.DrawPath(&edge, &pill);
   }
 
-  // The song's name, left of the buttons: small and dim, because the lyrics
-  // own the stage — it only names what is playing.
+  const float divider_h = 16.0f * dpi_scale_;
+  const float divider_top = box.Y + (box.Height - divider_h) * 0.5f;
+  Gdiplus::Pen divider(
+      Gdiplus::Color(static_cast<BYTE>(38 * anim), 255, 255, 255),
+      std::max(1.0f, dpi_scale_));
+
+  // Song title, left of the transport buttons.
   if (control_title_rect_.Width > 1.0f) {
     const std::wstring resolved = EffectiveFontFamily(state_.font_family);
     const Gdiplus::FontFamily effective(resolved.c_str());
@@ -1396,52 +1587,108 @@ void DesktopLyricWindow::DrawControls(Gdiplus::Graphics& graphics,
                          control_title_rect_, &format);
 
     Gdiplus::SolidBrush brush(
-        Gdiplus::Color(static_cast<BYTE>(0xB4 * anim), 255, 255, 255));
+        Gdiplus::Color(static_cast<BYTE>(214 * anim), 232, 236, 246));
     graphics.FillPath(&brush, &title_path);
 
-    // The hairline separating name from buttons.
-    Gdiplus::Pen divider(
-        Gdiplus::Color(static_cast<BYTE>(0x26 * anim), 255, 255, 255),
-        dpi_scale_);
     const float divider_x =
-        control_title_rect_.X + control_title_rect_.Width + 5.0f * dpi_scale_;
-    graphics.DrawLine(&divider, divider_x, control_title_rect_.Y + 3.0f,
-                      divider_x,
-                      control_title_rect_.Y + control_title_rect_.Height -
-                          3.0f);
+        control_title_rect_.X + control_title_rect_.Width + 7.0f * dpi_scale_;
+    graphics.DrawLine(&divider, divider_x, divider_top, divider_x,
+                      divider_top + divider_h);
   }
 
+  // Group divider between transport (`next`) and window tools (`lock`).
+  if (control_hit_areas_.size() >= 4) {
+    const Gdiplus::RectF& next_box = control_hit_areas_[2].second;
+    const Gdiplus::RectF& lock_box = control_hit_areas_[3].second;
+    const float sep_x = (next_box.X + next_box.Width + lock_box.X) * 0.5f;
+    graphics.DrawLine(&divider, sep_x, divider_top, sep_x,
+                      divider_top + divider_h);
+  }
+
+  // Extract lyric colour to gently accent the hero Play/Pause pill when a
+  // chromatic text colour is selected.
+  const BYTE lr = static_cast<BYTE>((state.text_color >> 16) & 0xFF);
+  const BYTE lg = static_cast<BYTE>((state.text_color >> 8) & 0xFF);
+  const BYTE lb = static_cast<BYTE>(state.text_color & 0xFF);
+  const bool chromatic =
+      (std::max({lr, lg, lb}) - std::min({lr, lg, lb})) > 24;
+
   for (const auto& entry : control_hit_areas_) {
-    std::string action = entry.first;
-
-    if (action == "toggle_play") {
-      action = state.playing ? "toggle_pause" : "toggle_play";
+    const std::string& hit_id = entry.first;
+    std::string glyph_id = hit_id;
+    if (glyph_id == "toggle_play") {
+      glyph_id = state.playing ? "toggle_pause" : "toggle_play";
     }
 
-    // The button under the cursor gets a chip, so the next tap knows its
-    // target; at rest the glyphs stand alone on the pill.
-    const bool hot = action == hovered_action_;
+    // Match hover/pressed against the canonical hit id so pause still lights up.
+    const bool hot = hit_id == hovered_action_;
+    const bool pressed = hit_id == pressed_action_;
+    const Gdiplus::RectF& rect = entry.second;
+    const float cx = rect.X + rect.Width * 0.5f;
+    const float cy = rect.Y + rect.Height * 0.5f;
+    const float chip_r = rect.Width * 0.5f;
 
-    if (hot) {
-      const float cx = entry.second.X + entry.second.Width / 2.0f;
-      const float cy = entry.second.Y + entry.second.Height / 2.0f;
-      const float chip_radius = entry.second.Width * 0.62f;
-      Gdiplus::SolidBrush chip(
-          Gdiplus::Color(static_cast<BYTE>(0x38 * anim), 255, 255, 255));
-      graphics.FillEllipse(&chip, cx - chip_radius, cy - chip_radius,
-                            chip_radius * 2.0f, chip_radius * 2.0f);
+    Gdiplus::Color glyph_color(static_cast<BYTE>((hot ? 255 : 222) * anim), 240,
+                               244, 252);
+
+    if (hit_id == "toggle_play") {
+      // Hero play/pause circular button with soft resting pill + bright hover.
+      const BYTE fill_a = static_cast<BYTE>((pressed ? 92 : (hot ? 74 : 42)) * anim);
+      const BYTE ring_a = static_cast<BYTE>((hot ? 112 : 62) * anim);
+      Gdiplus::SolidBrush chip(chromatic
+                                   ? Gdiplus::Color(fill_a, lr, lg, lb)
+                                   : Gdiplus::Color(fill_a, 255, 255, 255));
+      graphics.FillEllipse(&chip, cx - chip_r, cy - chip_r, chip_r * 2.0f,
+                           chip_r * 2.0f);
+      Gdiplus::Pen ring(chromatic ? Gdiplus::Color(ring_a, lr, lg, lb)
+                                  : Gdiplus::Color(ring_a, 255, 255, 255),
+                        std::max(1.0f, dpi_scale_));
+      graphics.DrawEllipse(&ring, cx - chip_r, cy - chip_r, chip_r * 2.0f,
+                           chip_r * 2.0f);
+      glyph_color = Gdiplus::Color(static_cast<BYTE>(255 * anim), 255, 255, 255);
+    } else if (hit_id == "close") {
+      if (hot || pressed) {
+        Gdiplus::SolidBrush chip(Gdiplus::Color(
+            static_cast<BYTE>((pressed ? 108 : 76) * anim), 239, 68, 68));
+        graphics.FillEllipse(&chip, cx - chip_r, cy - chip_r, chip_r * 2.0f,
+                             chip_r * 2.0f);
+        glyph_color =
+            Gdiplus::Color(static_cast<BYTE>(255 * anim), 254, 226, 226);
+      } else {
+        glyph_color =
+            Gdiplus::Color(static_cast<BYTE>(200 * anim), 226, 232, 244);
+      }
+    } else if (hit_id == "lock") {
+      if (hot || pressed) {
+        Gdiplus::SolidBrush chip(Gdiplus::Color(
+            static_cast<BYTE>((pressed ? 92 : 60) * anim), 96, 165, 250));
+        graphics.FillEllipse(&chip, cx - chip_r, cy - chip_r, chip_r * 2.0f,
+                             chip_r * 2.0f);
+        glyph_color =
+            Gdiplus::Color(static_cast<BYTE>(255 * anim), 219, 234, 254);
+      } else if (state.locked) {
+        glyph_color =
+            Gdiplus::Color(static_cast<BYTE>(255 * anim), 147, 197, 253);
+      } else {
+        glyph_color =
+            Gdiplus::Color(static_cast<BYTE>(210 * anim), 226, 232, 244);
+      }
+    } else if (hot || pressed) {
+      Gdiplus::SolidBrush chip(Gdiplus::Color(
+          static_cast<BYTE>((pressed ? 68 : 44) * anim), 255, 255, 255));
+      graphics.FillEllipse(&chip, cx - chip_r, cy - chip_r, chip_r * 2.0f,
+                           chip_r * 2.0f);
+      glyph_color = Gdiplus::Color(static_cast<BYTE>(255 * anim), 255, 255, 255);
     }
 
-    const BYTE glyph_alpha = static_cast<BYTE>((hot ? 0xFF : 0xE8) * anim);
-    DrawGlyph(graphics, action, entry.second,
-              Gdiplus::Color(glyph_alpha, 255, 255, 255));
+    DrawGlyph(graphics, glyph_id, rect, glyph_color, dpi_scale_);
   }
 }
 
 void DesktopLyricWindow::DrawProgress(Gdiplus::Graphics& graphics,
                                       const LyricWindowState& state,
                                       float chrome) {
-  if (!state.has_lyrics) {
+  if (!state.has_lyrics || chrome <= 0.004f) {
     return;
   }
 
@@ -1457,65 +1704,76 @@ void DesktopLyricWindow::DrawProgress(Gdiplus::Graphics& graphics,
   const float progress =
       static_cast<float>(std::clamp(state.progress, 0.0, 1.0));
 
-  const float margin = 16.0f * dpi_scale_;
-  const float bar_height = 4.0f * dpi_scale_;
-  const float y = height - bar_height - 10.0f * dpi_scale_;
-  const float track_width = width - margin * 2.0f;
+  const bool show_clock = state.duration_ms > 0;
+  const float label_size = 10.5f * dpi_scale_;
+  const float label_w = show_clock ? 40.0f * dpi_scale_ : 0.0f;
+  const float label_gap = show_clock ? 8.0f * dpi_scale_ : 0.0f;
+  const float max_total = std::min(width - 44.0f * dpi_scale_, 420.0f * dpi_scale_);
+  const float track_width =
+      std::max(60.0f * dpi_scale_, max_total - (label_w + label_gap) * 2.0f);
+  const float total_w = track_width + (label_w + label_gap) * 2.0f;
+  const float start_x = (width - total_w) * 0.5f;
+  const float track_x = start_x + label_w + label_gap;
 
-  // Capsules, not ruled lines: a bar with rounded ends belongs to the same
-  // drawing language as the pill above it.
+  const float bar_height = 3.0f * dpi_scale_;
+  const float center_y = height - 16.0f * dpi_scale_;
+  const float y = center_y - bar_height * 0.5f;
+
+  // Match the fill softly to the lyric's own hue.
+  const BYTE lr = static_cast<BYTE>((state.text_color >> 16) & 0xFF);
+  const BYTE lg = static_cast<BYTE>((state.text_color >> 8) & 0xFF);
+  const BYTE lb = static_cast<BYTE>(state.text_color & 0xFF);
+
   Gdiplus::SolidBrush track(
       Gdiplus::Color(static_cast<BYTE>(0x38 * chrome), 255, 255, 255));
   Gdiplus::SolidBrush fill(
-      Gdiplus::Color(static_cast<BYTE>(0xD9 * chrome), 255, 255, 255));
+      Gdiplus::Color(static_cast<BYTE>(0xE6 * chrome), lr, lg, lb));
 
-  FillRoundedBar(graphics, margin, y, track_width, bar_height, bar_height / 2.0f,
-                 &track);
+  FillRoundedBar(graphics, track_x, y, track_width, bar_height,
+                 bar_height * 0.5f, &track);
 
   if (progress > 0.0f) {
     const float fill_width = std::max(bar_height, track_width * progress);
-    FillRoundedBar(graphics, margin, y, fill_width, bar_height,
-                   bar_height / 2.0f, &fill);
+    FillRoundedBar(graphics, track_x, y, fill_width, bar_height,
+                   bar_height * 0.5f, &fill);
   }
 
-  if (state.duration_ms > 0) {
-    // The clock at both ends, only as bright as the bar itself and only
-    // once the engine has reported a length to count against.
-    const float label_size = 11.0f * dpi_scale_;
-    const float label_height = label_size * 1.3f;
-    const float label_y = y - label_height - 2.0f * dpi_scale_;
-    const float label_width = 60.0f * dpi_scale_;
+  if (show_clock) {
+    const float label_h = label_size * 1.4f;
+    const float label_y = center_y - label_h * 0.5f;
 
     const std::wstring resolved = EffectiveFontFamily(state.font_family);
     const Gdiplus::FontFamily effective(resolved.c_str());
 
-    Gdiplus::StringFormat near_format;
-    near_format.SetAlignment(Gdiplus::StringAlignmentNear);
-    near_format.SetFormatFlags(Gdiplus::StringFormatFlagsNoWrap |
+    Gdiplus::StringFormat right_align;
+    right_align.SetAlignment(Gdiplus::StringAlignmentFar);
+    right_align.SetLineAlignment(Gdiplus::StringAlignmentCenter);
+    right_align.SetFormatFlags(Gdiplus::StringFormatFlagsNoWrap |
                                Gdiplus::StringFormatFlagsNoClip);
 
-    Gdiplus::StringFormat far_format;
-    far_format.SetAlignment(Gdiplus::StringAlignmentFar);
-    far_format.SetFormatFlags(Gdiplus::StringFormatFlagsNoWrap |
+    Gdiplus::StringFormat left_align;
+    left_align.SetAlignment(Gdiplus::StringAlignmentNear);
+    left_align.SetLineAlignment(Gdiplus::StringAlignmentCenter);
+    left_align.SetFormatFlags(Gdiplus::StringFormatFlagsNoWrap |
                               Gdiplus::StringFormatFlagsNoClip);
 
     Gdiplus::SolidBrush label_brush(
-        Gdiplus::Color(static_cast<BYTE>(0x8C * chrome), 255, 255, 255));
+        Gdiplus::Color(static_cast<BYTE>(0xB8 * chrome), 226, 232, 244));
 
     Gdiplus::GraphicsPath left_path;
     left_path.AddString(FormatClock(state.position_ms).c_str(), -1, &effective,
                         Gdiplus::FontStyleRegular, label_size,
-                        Gdiplus::RectF(margin, label_y, label_width,
-                                       label_height),
-                        &near_format);
+                        Gdiplus::RectF(start_x, label_y, label_w, label_h),
+                        &right_align);
     graphics.FillPath(&label_brush, &left_path);
 
     Gdiplus::GraphicsPath right_path;
-    right_path.AddString(FormatClock(state.duration_ms).c_str(), -1, &effective,
-                         Gdiplus::FontStyleRegular, label_size,
-                         Gdiplus::RectF(width - margin - label_width, label_y,
-                                        label_width, label_height),
-                         &far_format);
+    right_path.AddString(
+        FormatClock(state.duration_ms).c_str(), -1, &effective,
+        Gdiplus::FontStyleRegular, label_size,
+        Gdiplus::RectF(track_x + track_width + label_gap, label_y, label_w,
+                       label_h),
+        &left_align);
     graphics.FillPath(&label_brush, &right_path);
   }
 }
@@ -1528,7 +1786,7 @@ static float LoudnessFraction(double lufs) {
 void DesktopLyricWindow::DrawLoudness(Gdiplus::Graphics& graphics,
                                       const LyricWindowState& state,
                                       float chrome) {
-  if (!state.loudness_active || !state.playing) {
+  if (!state.loudness_active || !state.playing || chrome <= 0.004f) {
     return;
   }
 
@@ -1542,46 +1800,45 @@ void DesktopLyricWindow::DrawLoudness(Gdiplus::Graphics& graphics,
   const float width = static_cast<float>(window.right - window.left);
   const float height = static_cast<float>(window.bottom - window.top);
 
-  const float margin = 16.0f * dpi_scale_;
   const float bar_height = 2.0f * dpi_scale_;
   const float gap = 2.0f * dpi_scale_;
-  const float progress_height = 3.0f * dpi_scale_;
-  const float bottom = height - progress_height - 6.0f * dpi_scale_;
-
-  // Stacked above the progress bar; an overlay without room for them
-  // (a short window) simply skips the meter.
-  const float top = bottom - bar_height * 2 - gap;
-  if (top < margin) {
+  const float top = height - 28.0f * dpi_scale_;
+  if (top < 56.0f * dpi_scale_) {
     return;
   }
 
-  const float track_width = width - margin * 2.0f;
+  const float track_width =
+      std::min(width - 140.0f * dpi_scale_, 260.0f * dpi_scale_);
+  if (track_width <= 40.0f * dpi_scale_) {
+    return;
+  }
+  const float x = (width - track_width) * 0.5f;
 
   Gdiplus::SolidBrush track(
-      Gdiplus::Color(static_cast<BYTE>(0x30 * chrome), 255, 255, 255));
+      Gdiplus::Color(static_cast<BYTE>(0x24 * chrome), 255, 255, 255));
   Gdiplus::SolidBrush momentary_fill(
-      Gdiplus::Color(static_cast<BYTE>(0xB4 * chrome), 255, 255, 255));
+      Gdiplus::Color(static_cast<BYTE>(0x99 * chrome), 255, 255, 255));
   Gdiplus::SolidBrush short_term_fill(
-      Gdiplus::Color(static_cast<BYTE>(0x80 * chrome), 255, 255, 255));
+      Gdiplus::Color(static_cast<BYTE>(0x66 * chrome), 255, 255, 255));
 
   const float momentary = LoudnessFraction(state.loudness_momentary);
   const float short_term = LoudnessFraction(state.loudness_short_term);
 
-  FillRoundedBar(graphics, margin, top, track_width, bar_height,
-                 bar_height / 2.0f, &track);
+  FillRoundedBar(graphics, x, top, track_width, bar_height, bar_height * 0.5f,
+                 &track);
   if (momentary > 0.0f) {
-    FillRoundedBar(graphics, margin, top,
+    FillRoundedBar(graphics, x, top,
                    std::max(bar_height, track_width * momentary), bar_height,
-                   bar_height / 2.0f, &momentary_fill);
+                   bar_height * 0.5f, &momentary_fill);
   }
 
   const float second_y = top + bar_height + gap;
-  FillRoundedBar(graphics, margin, second_y, track_width, bar_height,
-                 bar_height / 2.0f, &track);
+  FillRoundedBar(graphics, x, second_y, track_width, bar_height,
+                 bar_height * 0.5f, &track);
   if (short_term > 0.0f) {
-    FillRoundedBar(graphics, margin, second_y,
+    FillRoundedBar(graphics, x, second_y,
                    std::max(bar_height, track_width * short_term), bar_height,
-                   bar_height / 2.0f, &short_term_fill);
+                   bar_height * 0.5f, &short_term_fill);
   }
 }
 
@@ -1601,11 +1858,13 @@ float DesktopLyricWindow::DrawVerticalLine(Gdiplus::Graphics& graphics,
 
   const float pitch = size * 1.3f;
   const float bottom = top + area_height;
+  const double fade = std::clamp(state.opacity, 0.0, 1.0);
+  const bool draw_stroke = state.stroke_width > 0.01;
 
-  Gdiplus::SolidBrush brush(ToColor(color));
-  Gdiplus::Pen pen(ToColor(state.stroke_color),
+  Gdiplus::SolidBrush brush(WithAlpha(color, fade));
+  Gdiplus::Pen pen(WithAlpha(state.stroke_color, fade),
                    static_cast<Gdiplus::REAL>(
-                       std::max(1.0, state.stroke_width) * dpi_scale_));
+                       std::max(0.5, state.stroke_width) * dpi_scale_));
   pen.SetLineJoin(Gdiplus::LineJoinRound);
 
   Gdiplus::StringFormat format;
@@ -1659,15 +1918,19 @@ float DesktopLyricWindow::DrawVerticalLine(Gdiplus::Graphics& graphics,
                      static_cast<Gdiplus::REAL>(size),
                      Gdiplus::RectF(-step * 0.5f, -pitch * 0.5f, step, pitch),
                      &format);
+      if (draw_stroke) {
+        graphics.DrawPath(&pen, &path);
+      }
       graphics.FillPath(&brush, &path);
-      graphics.DrawPath(&pen, &path);
       graphics.SetTransform(&saved);
       y += step;
       continue;
     }
 
+    if (draw_stroke) {
+      graphics.DrawPath(&pen, &path);
+    }
     graphics.FillPath(&brush, &path);
-    graphics.DrawPath(&pen, &path);
     y += step;
   }
 
@@ -1753,26 +2016,34 @@ void DesktopLyricWindow::DrawLine(Gdiplus::Graphics& graphics,
 
   // The rim sits *under* the letterforms: a fill drawn afterwards covers the
   // stroke's inner half, so even a wide setting reads as an edge rather than
-  // an outline traced over the glyphs.
-  Gdiplus::Pen pen(WithAlpha(state.stroke_color, line_weight),
-                   static_cast<Gdiplus::REAL>(
-                       std::max(1.0, state.stroke_width) * dpi_scale_));
-  pen.SetLineJoin(Gdiplus::LineJoinRound);
-  graphics.DrawPath(&pen, &path);
+  // an outline traced over the glyphs. Skip completely when width is 0.
+  if (state.stroke_width > 0.01) {
+    Gdiplus::Pen pen(WithAlpha(state.stroke_color, fade * line_weight),
+                     static_cast<Gdiplus::REAL>(
+                         state.stroke_width * 2.0 * dpi_scale_));
+    pen.SetLineJoin(Gdiplus::LineJoinRound);
+    graphics.DrawPath(&pen, &path);
+  }
 
   // The karaoke sweep: what the song has sung fills bright, what lies ahead
-  // sits in its own hue when the style gives one, else back at 58% — the
-  // reference's sweep, read off the line's own progress so plain LRC sweeps
-  // with it too.
+  // sits in its own hue when the style gives one, or a crisp frosted tint so
+  // chromatic colours (yellow/cyan/pink/green) glow cleanly as they sweep.
   if (karaoke >= 0.0 && karaoke <= 1.0) {
     Gdiplus::RectF ink;
     path.GetBounds(&ink);
 
     const double sung_edge = std::clamp(karaoke, 0.0, 1.0);
     const Gdiplus::Color sung = WithAlpha(color, fade);
+    const BYTE cr = static_cast<BYTE>((color >> 16) & 0xFF);
+    const BYTE cg = static_cast<BYTE>((color >> 8) & 0xFF);
+    const BYTE cb = static_cast<BYTE>(color & 0xFF);
+    const bool chromatic =
+        (std::max({cr, cg, cb}) - std::min({cr, cg, cb})) > 24;
     const Gdiplus::Color unsung =
-        state.unsung_color != 0 ? WithAlpha(state.unsung_color, fade)
-                                : WithAlpha(color, fade * 0.58);
+        state.unsung_color != 0
+            ? WithAlpha(state.unsung_color, fade * line_weight)
+            : chromatic ? WithAlpha(0xFFFFFFFF, fade * line_weight * 0.72)
+                        : WithAlpha(color, fade * 0.56);
 
     // Degenerate ink (a line of punctuation alone) sweeps as one solid fill.
     if (ink.Width < 1.0f) {

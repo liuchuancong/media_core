@@ -133,6 +133,7 @@ class DesktopLyricWindow {
   void ThreadMain();
   void Paint();
   void LayoutControls();
+  void UpdateAutoBounds(const LyricWindowState& state);
   void ApplyClickThrough();
   void SetPendingAction(const std::string& action);
 
