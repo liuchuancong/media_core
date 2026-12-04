@@ -421,7 +421,7 @@ extension _LivePlaybackSweep on LivePlaybackController {
 
     _sweepAdapterError = null;
 
-    await handle.open(source);
+    await _openCandidate(handle, source);
 
     // Same fencing as the staged path applies after its open: a superseding
     // play of exactly this playback wants this candidate committed, so the
@@ -470,6 +470,41 @@ extension _LivePlaybackSweep on LivePlaybackController {
     watchdogs.armSourceReady();
 
     _armBudgetReset();
+  }
+
+  Future<void> _openCandidate(PlayerHandle handle, PlayerSource source) async {
+    final timeout = watchdogs.sourceReadyTimeout;
+    if (timeout <= Duration.zero) {
+      await handle.open(source);
+      return;
+    }
+
+    try {
+      await handle.open(source).timeout(timeout);
+    } on TimeoutException {
+      // The native open cannot be cancelled, so retire its handle before the
+      // sweep advances to another candidate on the same engine.
+      if (identical(_handle, handle)) {
+        await _adapterSub?.cancel();
+        _adapterSub = null;
+        await _backendSub?.cancel();
+        _backendSub = null;
+        _handle = null;
+        _currentSource = null;
+        watchdogs
+          ..cancelAll()
+          ..updateCapabilities(null);
+      }
+
+      // release removes the handle from the kernel synchronously, then waits
+      // for native disposal behind the still-running open. Let that cleanup
+      // finish in the background instead of delaying the next candidate.
+      unawaited(kernel.release(handle.id));
+      throw TimeoutException(
+        '${_lineAddress(source)} on ${handle.backendId} did not finish opening within ${timeout.inSeconds}s.',
+        timeout,
+      );
+    }
   }
 
   /// Builds the replacement player for [engine], proves it plays, then
@@ -535,9 +570,12 @@ extension _LivePlaybackSweep on LivePlaybackController {
       // entered. Without restoring here, the still-playing engine loses
       // stall detection and error recovery for good.
       if (previous != null && !previous.disposed && identical(_handle, previous) && _adapterSub == null) {
-        _adapterSub = previous.adapterEvents.listen(_onAdapterEvent, onError: (Object error) {
-          MediaCoreLog.debug(LogCategory.player, 'adapter event stream errored during staging', error: error);
-        });
+        _adapterSub = previous.adapterEvents.listen(
+          _onAdapterEvent,
+          onError: (Object error) {
+            MediaCoreLog.debug(LogCategory.player, 'adapter event stream errored during staging', error: error);
+          },
+        );
 
         watchdogs.updateCapabilities(previous.adapter.capabilities);
         watchdogs.setVideoExpected(expected: !_audioOnly);
@@ -547,24 +585,35 @@ extension _LivePlaybackSweep on LivePlaybackController {
       rethrow;
     }
 
+    _stagedCandidates.add(staged);
+
     // A staged attempt owns no subscription until it commits, so an engine
     // that fails *while opening* — a playlist that 404s, a refused connection
     // — told the sweep nothing at all: verification sat out its whole window
     // and then reported "position frozen", blaming the stream for what the
     // engine had already stated. Observe errors only; playback state and the
     // watchdogs stay unattached until commit, exactly as before.
-    final stagedErrors = staged.adapterEvents.listen((event) {
-      if (event case PlayerAdapterErrorEvent(:final message)) {
-        _sweepAdapterError ??= message;
-      }
-    }, onError: (Object error) {
-      MediaCoreLog.debug(LogCategory.player, 'adapter event stream errored during staging', error: error);
-    });
+    final stagedErrors = staged.adapterEvents.listen(
+      (event) {
+        if (event case PlayerAdapterErrorEvent(:final message)) {
+          _sweepAdapterError ??= message;
+        }
+      },
+      onError: (Object error) {
+        MediaCoreLog.debug(LogCategory.player, 'adapter event stream errored during staging', error: error);
+      },
+    );
 
     try {
       staged
         ..recoveryEnabled = false
         ..playIntent = true;
+
+      if (_abandoned(generation) && !_supersededBySamePlayback(engine, source)) {
+        throw StateError('Staged engine $engine was abandoned before open.');
+      }
+
+      onPlayerStaged?.call(staged);
 
       // Options that must reach the engine before the first request (the
       // player proxy) are written here, while the attempt is still staged:
@@ -575,7 +624,12 @@ extension _LivePlaybackSweep on LivePlaybackController {
           await staged.applyEngineOptions(_engineOptions);
         } on Object catch (error) {
           // An option the engine refused must not turn into a failed stream.
-          MediaCoreLog.debug(LogCategory.fallback, 'engine refused an engine option', error: error, fields: {'engine': engine});
+          MediaCoreLog.debug(
+            LogCategory.fallback,
+            'engine refused an engine option',
+            error: error,
+            fields: {'engine': engine},
+          );
         }
       }
 
@@ -583,7 +637,7 @@ extension _LivePlaybackSweep on LivePlaybackController {
         await staged.setAudioOnly(audioOnly: true);
       }
 
-      await staged.open(source);
+      await _openCandidate(staged, source);
 
       if (_abandoned(generation) && !_supersededBySamePlayback(engine, source)) {
         throw StateError('Staged engine $engine was abandoned mid-open.');
@@ -624,7 +678,12 @@ extension _LivePlaybackSweep on LivePlaybackController {
           await kernel.release(previous.id);
         } on Object catch (error) {
           // Best-effort release of the retired engine.
-          MediaCoreLog.debug(LogCategory.player, 'release of the retired engine failed', error: error, fields: {'id': previous.id});
+          MediaCoreLog.debug(
+            LogCategory.player,
+            'release of the retired engine failed',
+            error: error,
+            fields: {'id': previous.id},
+          );
         }
       }
     } on Object catch (_) {
@@ -634,7 +693,12 @@ extension _LivePlaybackSweep on LivePlaybackController {
         await kernel.release(staged.id);
       } on Object catch (error) {
         // Best-effort cleanup of the failed staging.
-        MediaCoreLog.debug(LogCategory.player, 'release of the staged engine failed', error: error, fields: {'id': staged.id});
+        MediaCoreLog.debug(
+          LogCategory.player,
+          'release of the staged engine failed',
+          error: error,
+          fields: {'id': staged.id},
+        );
       }
 
       // The retired engine is still the active one after a failed attempt:
@@ -645,9 +709,12 @@ extension _LivePlaybackSweep on LivePlaybackController {
       // is long past, so without this the position stall could never re-arm
       // for a stream that is in fact still running.
       if (previous != null && !previous.disposed && identical(_handle, previous) && _adapterSub == null) {
-        _adapterSub = previous.adapterEvents.listen(_onAdapterEvent, onError: (Object error) {
-          MediaCoreLog.debug(LogCategory.player, 'adapter event stream errored during staging', error: error);
-        });
+        _adapterSub = previous.adapterEvents.listen(
+          _onAdapterEvent,
+          onError: (Object error) {
+            MediaCoreLog.debug(LogCategory.player, 'adapter event stream errored during staging', error: error);
+          },
+        );
 
         watchdogs.updateCapabilities(previous.adapter.capabilities);
         watchdogs.setVideoExpected(expected: !_audioOnly);
@@ -655,6 +722,8 @@ extension _LivePlaybackSweep on LivePlaybackController {
       }
 
       rethrow;
+    } finally {
+      _stagedCandidates.remove(staged);
     }
 
     // The commit above already happened, so a superseded generation only
@@ -770,10 +839,7 @@ extension _LivePlaybackSweep on LivePlaybackController {
           break;
         }
 
-        await wake.future.timeout(
-          remaining < _verifyCheckEvery ? remaining : _verifyCheckEvery,
-          onTimeout: () {},
-        );
+        await wake.future.timeout(remaining < _verifyCheckEvery ? remaining : _verifyCheckEvery, onTimeout: () {});
 
         wake = Completer<void>();
       }
@@ -942,7 +1008,7 @@ extension _LivePlaybackSweep on LivePlaybackController {
     MediaCoreLog.warning(
       LogCategory.recovery,
       'network lost — probing every ${watchdogs.networkProbeInterval.inMilliseconds}ms, '
-          'publishing after ${watchdogs.offlineGrace.inSeconds}s',
+      'publishing after ${watchdogs.offlineGrace.inSeconds}s',
       error: error,
       fields: <String, Object?>{'line': _lineAddress(_currentSource), 'backend': backendId},
     );
@@ -1037,7 +1103,10 @@ extension _LivePlaybackSweep on LivePlaybackController {
     MediaCoreLog.error(
       LogCategory.recovery,
       'network still gone — publishing the offline failure',
-      fields: <String, Object?>{'title': ?room, 'offlineForMs': DateTime.now().difference(_offlineSince!).inMilliseconds},
+      fields: <String, Object?>{
+        'title': ?room,
+        'offlineForMs': DateTime.now().difference(_offlineSince!).inMilliseconds,
+      },
     );
 
     _setState(_liveState(PlayerPlaybackState.error));

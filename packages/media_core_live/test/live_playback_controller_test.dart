@@ -63,8 +63,9 @@ LiveSourceRequest _request(List<String> urls, {bool? allowEngineFallback}) {
 /// Watchdogs off: these tests drive the sweep, and a stall detector firing in
 /// the middle of one would make the assertion about the wrong decision.
 ///
-/// [sourceReadyTimeout] is also the sweep's verification deadline, so tests
-/// that sit out a refusal shrink it instead of paying the production 18s.
+/// [sourceReadyTimeout] is also the sweep's deadline for each opening and
+/// verification phase, so tests that sit out a hung open or refusal shrink it
+/// instead of paying the production 18s.
 LivePlaybackController _controller(
   PlayerKernel kernel, {
   Duration sourceReadyTimeout = const Duration(seconds: 18),
@@ -79,6 +80,48 @@ LivePlaybackController _controller(
 
 void main() {
   group('LivePlaybackController.play', () {
+    test('the exact staged handle is announced before open and adopted after verification', () async {
+      final openStarted = Completer<void>();
+      final openGate = Completer<void>();
+      final adapter = _fake('engine-a');
+      final adapters = {'engine-a': adapter};
+      final kernel = _kernel(adapters);
+      final controller = _controller(kernel);
+      addTearDown(kernel.dispose);
+      addTearDown(controller.dispose);
+      adapter.gate = (call) {
+        if (call != 'open') return Future<void>.value();
+        if (!openStarted.isCompleted) openStarted.complete();
+        return openGate.future;
+      };
+      final stagedReady = Completer<PlayerHandle>();
+      final committed = <PlayerHandle>[];
+      controller.onPlayerStaged = (handle) {
+        if (!stagedReady.isCompleted) stagedReady.complete(handle);
+      };
+      final subscription = controller.onHandleChanged.listen(committed.add);
+      addTearDown(subscription.cancel);
+      addTearDown(() {
+        if (!openGate.isCompleted) openGate.complete();
+      });
+
+      final playing = controller.play(_request(['https://a.example/live.flv'], allowEngineFallback: false));
+      final staged = await stagedReady.future.timeout(const Duration(seconds: 2));
+      await openStarted.future;
+
+      expect(adapter.openedSources, isEmpty);
+      expect(committed, isEmpty);
+      expect(controller.handle, isNull);
+
+      openGate.complete();
+      await _pumpPosition(adapters.values);
+      await playing;
+
+      expect(committed, hasLength(1));
+      expect(committed.single, same(staged));
+      expect(controller.handle, same(staged));
+    }, timeout: const Timeout(Duration(seconds: 10)));
+
     test('a stream that never advances is refused, not adopted', () async {
       // The whole point of the sweep: opening is not playing. A backend that
       // accepts the URL and then produces no position progress must be
@@ -182,6 +225,123 @@ void main() {
       await controller.dispose();
       await kernel.dispose();
     }, timeout: const Timeout(Duration(seconds: 60)));
+  });
+
+  group('sweep opening deadline', () {
+    test('a staged open that hangs is retired so the next engine can play', () async {
+      final hungOpen = Completer<void>();
+      final adapters = {'engine-a': _fake('engine-a'), 'engine-b': _fake('engine-b')};
+      final kernel = _kernel(adapters);
+      final controller = _controller(kernel, sourceReadyTimeout: const Duration(milliseconds: 400));
+      final failures = <PlayerFailure>[];
+      final subscription = controller.onError.listen(failures.add);
+      adapters['engine-a']!.gate = (call) => call == 'open' ? hungOpen.future : Future<void>.value();
+      addTearDown(() {
+        if (!hungOpen.isCompleted) hungOpen.complete();
+      });
+      addTearDown(subscription.cancel);
+      addTearDown(controller.dispose);
+      addTearDown(kernel.dispose);
+
+      final started = DateTime.now();
+      final playing = controller.play(_request(['https://a.example/live.flv']));
+      await _untilPlayRequested(adapters['engine-b']!);
+      adapters['engine-b']!.updatePosition(const Duration(seconds: 1));
+      await playing;
+      final elapsed = DateTime.now().difference(started);
+
+      expect(controller.backendId, 'engine-b');
+      expect(controller.handle, isNotNull);
+      expect(failures, isEmpty);
+      expect(kernel.handles, hasLength(1));
+      expect(elapsed, lessThan(const Duration(seconds: 4)));
+
+      hungOpen.complete();
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      expect(adapters['engine-a']!.calls, contains('dispose'));
+      expect(controller.backendId, 'engine-b');
+      expect(failures, isEmpty);
+    }, timeout: const Timeout(Duration(seconds: 15)));
+
+    test('a same-engine line switch releases a handle whose open never finishes', () async {
+      final secondOpenStarted = Completer<void>();
+      final secondOpenGate = Completer<void>();
+      final adapter = _fake('engine-a');
+      final kernel = _kernel({'engine-a': adapter});
+      final controller = _controller(kernel, sourceReadyTimeout: const Duration(milliseconds: 400));
+      final failures = <PlayerFailure>[];
+      final subscription = controller.onError.listen(failures.add);
+      var opens = 0;
+      adapter.gate = (call) {
+        if (call != 'open') return Future<void>.value();
+        opens++;
+        if (opens < 2) return Future<void>.value();
+        if (!secondOpenStarted.isCompleted) secondOpenStarted.complete();
+        return secondOpenGate.future;
+      };
+      addTearDown(() {
+        if (!secondOpenGate.isCompleted) secondOpenGate.complete();
+      });
+      addTearDown(subscription.cancel);
+      addTearDown(controller.dispose);
+      addTearDown(kernel.dispose);
+
+      final playing = controller.play(
+        _request(['https://a.example/live.flv', 'https://b.example/live.flv'], allowEngineFallback: false),
+      );
+      await _untilPlayRequested(adapter);
+      adapter.updatePosition(const Duration(seconds: 1));
+      await playing;
+
+      final started = DateTime.now();
+      final switched = controller.switchLine(1);
+      await secondOpenStarted.future;
+      await switched;
+      final elapsed = DateTime.now().difference(started);
+
+      expect(controller.handle, isNull);
+      expect(kernel.handles, isEmpty);
+      expect(failures, hasLength(1));
+      expect(failures.single.code, PlayerErrorCode.noPlayableStream);
+      expect(elapsed, lessThan(const Duration(seconds: 4)));
+
+      secondOpenGate.complete();
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      expect(adapter.calls, contains('dispose'));
+      expect(controller.handle, isNull);
+      expect(kernel.handles, isEmpty);
+    }, timeout: const Timeout(Duration(seconds: 15)));
+
+    test('a zero opening deadline leaves a slow native open alone', () async {
+      final openStarted = Completer<void>();
+      final openGate = Completer<void>();
+      final adapter = _fake('engine-a');
+      final kernel = _kernel({'engine-a': adapter});
+      final controller = _controller(kernel, sourceReadyTimeout: Duration.zero);
+      adapter.gate = (call) {
+        if (call != 'open') return Future<void>.value();
+        if (!openStarted.isCompleted) openStarted.complete();
+        return openGate.future;
+      };
+      addTearDown(() {
+        if (!openGate.isCompleted) openGate.complete();
+      });
+      addTearDown(controller.dispose);
+      addTearDown(kernel.dispose);
+
+      final playing = controller.play(_request(['https://a.example/live.flv'], allowEngineFallback: false));
+      await openStarted.future;
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+
+      expect(adapter.openedSources, isEmpty);
+      expect(controller.handle, isNull);
+
+      openGate.complete();
+      await playing;
+
+      expect(controller.handle, isNotNull);
+      expect(adapter.openedSources, hasLength(1));
+    }, timeout: const Timeout(Duration(seconds: 10)));
   });
 
   group('sweep verification deadline', () {
@@ -505,6 +665,45 @@ void main() {
       await kernel.dispose();
     }, timeout: const Timeout(Duration(seconds: 40)));
 
+    test('close silences a staged handle before its delayed open finishes', () async {
+      final openStarted = Completer<void>();
+      final openGate = Completer<void>();
+      final adapter = _fake('engine-a');
+      final kernel = _kernel({'engine-a': adapter});
+      final controller = _controller(kernel);
+      final stagedReady = Completer<PlayerHandle>();
+      controller.onPlayerStaged = (handle) {
+        if (!stagedReady.isCompleted) stagedReady.complete(handle);
+      };
+      adapter.gate = (call) {
+        if (call != 'open') return Future<void>.value();
+        if (!openStarted.isCompleted) openStarted.complete();
+        return openGate.future;
+      };
+      addTearDown(() {
+        if (!openGate.isCompleted) openGate.complete();
+      });
+      addTearDown(kernel.dispose);
+      addTearDown(controller.dispose);
+
+      final playing = controller.play(_request(['https://a.example/live.flv'], allowEngineFallback: false));
+      final staged = await stagedReady.future.timeout(const Duration(seconds: 2));
+      await openStarted.future;
+      final closing = controller.close();
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+
+      expect(adapter.calls, contains('silenceNow'));
+      expect(staged.disposed, isFalse);
+
+      openGate.complete();
+      await closing;
+      await playing;
+
+      expect(staged.disposed, isTrue);
+      expect(controller.handle, isNull);
+      expect(kernel.handles, isEmpty);
+    }, timeout: const Timeout(Duration(seconds: 10)));
+
     test('a disposed controller never starts playback again', () async {
       final adapters = {'engine-a': _fake('engine-a')};
       final kernel = _kernel(adapters);
@@ -677,9 +876,10 @@ void main() {
 /// committed, which hides the difference between "the controller adopted the
 /// engine's state" and "the next heartbeat happened to correct it". This stops.
 Future<void> _advance(
-  FakePlayerAdapter adapter,
-  {int times = 4, Duration every = const Duration(milliseconds: 60)}
-) async {
+  FakePlayerAdapter adapter, {
+  int times = 4,
+  Duration every = const Duration(milliseconds: 60),
+}) async {
   var position = const Duration(seconds: 1);
 
   for (var i = 0; i < times; i++) {

@@ -91,9 +91,12 @@ extension _LivePlaybackPipeline on LivePlaybackController {
     // can still arrive. The cancels in [_releaseHandle] are awaited, because
     // that is the boundary where the player itself goes away.
     unawaited(_adapterSub?.cancel());
-    _adapterSub = handle.adapterEvents.listen(_onAdapterEvent, onError: (Object error) {
-      MediaCoreLog.warning(LogCategory.recovery, 'adapter event stream errored', error: error);
-    });
+    _adapterSub = handle.adapterEvents.listen(
+      _onAdapterEvent,
+      onError: (Object error) {
+        MediaCoreLog.warning(LogCategory.recovery, 'adapter event stream errored', error: error);
+      },
+    );
 
     unawaited(_backendSub?.cancel());
     _backendSub = handle.backendChanges.listen((change) {
@@ -102,9 +105,11 @@ extension _LivePlaybackPipeline on LivePlaybackController {
     });
 
     if (_audioOnly) {
-      unawaited(handle.setAudioOnly(audioOnly: true).catchError((Object error) {
-        MediaCoreLog.debug(LogCategory.player, 'setAudioOnly failed after attach', error: error);
-      }));
+      unawaited(
+        handle.setAudioOnly(audioOnly: true).catchError((Object error) {
+          MediaCoreLog.debug(LogCategory.player, 'setAudioOnly failed after attach', error: error);
+        }),
+      );
     }
   }
 
@@ -129,7 +134,11 @@ extension _LivePlaybackPipeline on LivePlaybackController {
     watchdogs.updateCapabilities(null);
 
     if (handle != null) {
-      MediaCoreLog.info(LogCategory.player, 'live playback closed', fields: <String, Object?>{'backend': handle.backendId});
+      MediaCoreLog.info(
+        LogCategory.player,
+        'live playback closed',
+        fields: <String, Object?>{'backend': handle.backendId},
+      );
 
       try {
         await kernel.release(handle.id);
@@ -402,9 +411,25 @@ extension _LivePlaybackPipeline on LivePlaybackController {
           unawaited(_enqueue(TaskType.recover, _runRecoverTask));
         }
 
+      case PlayerAdapterCompleted():
+        // A live broadcast / IPTV stream should never terminate with EOF;
+        // upstream TCP resets or HLS window rolls surface as completed and
+        // must immediately enter recovery instead of freezing on the last frame.
+        if (_offline || _currentSource?.type != SourceType.live) {
+          break;
+        }
+        const eofMessage = 'live stream ended unexpectedly (EOF)';
+        if (_draining) {
+          _sweepAdapterError = eofMessage;
+        } else if (_playbackRequested) {
+          _recoveryCause = eofMessage;
+          _supersedeQueued('superseded by live EOF');
+          _sweepStart = _sourceIndex;
+          unawaited(_enqueue(TaskType.recover, _runRecoverTask));
+        }
+
       case PlayerAdapterVideoSizeChanged():
       case PlayerAdapterStopped():
-      case PlayerAdapterCompleted():
       case PlayerAdapterOpened():
       case PlayerAdapterDurationChanged():
       case PlayerAdapterVideoReconfigured():

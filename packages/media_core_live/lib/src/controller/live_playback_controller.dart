@@ -69,7 +69,8 @@ typedef RecoverySourceResolver = Future<List<PlayerSource>> Function(List<Player
 ///   → nothing left → PlayerFailure on [onError]
 /// ```
 ///
-/// "Fails" means one of: the open threw, the engine could not be attached,
+/// "Fails" means one of: the open did not finish within
+/// [LiveWatchdogs.sourceReadyTimeout], the open threw, the engine could not be attached,
 /// or — the case that used to look like a freeze — the source opened
 /// cleanly but playback position never advanced within
 /// [LiveWatchdogs.sourceReadyTimeout]. Verification is what makes the
@@ -87,12 +88,17 @@ final class LivePlaybackController {
   ///
   /// [watchdogs] defaults to a bundle with this module's deadlines; pass one
   /// with `enabled: false` to drive the sweep without stall detection, or a
-  /// shorter [LiveWatchdogs.sourceReadyTimeout] to shorten the sweep's
-  /// verification window. [onEngineFallbackSources] and [onRecoverySources]
-  /// are the caller's chances to hand over fresh lines before lines are
-  /// re-opened.
-  LivePlaybackController(this.kernel, {LiveWatchdogs? watchdogs, this.onEngineFallbackSources, this.onRecoverySources})
-    : watchdogs = watchdogs ?? LiveWatchdogs() {
+  /// shorter [LiveWatchdogs.sourceReadyTimeout] to shorten each candidate's
+  /// opening and verification windows. [onEngineFallbackSources] and
+  /// [onRecoverySources] are the caller's chances to hand over fresh lines
+  /// before lines are re-opened.
+  LivePlaybackController(
+    this.kernel, {
+    LiveWatchdogs? watchdogs,
+    this.onEngineFallbackSources,
+    this.onRecoverySources,
+    this.onPlayerStaged,
+  }) : watchdogs = watchdogs ?? LiveWatchdogs() {
     _wireWatchdogs();
   }
 
@@ -111,6 +117,11 @@ final class LivePlaybackController {
   ///
   /// Null — the default — re-opens the lines the sweep already holds.
   final RecoverySourceResolver? onRecoverySources;
+
+  /// Called when the current sweep has created its candidate, before that
+  /// handle is opened. A surface may bind to it immediately while leaving
+  /// adoption to [onHandleChanged].
+  void Function(PlayerHandle handle)? onPlayerStaged;
 
   /// Watchdog bundle inferring stalls.
   final LiveWatchdogs watchdogs;
@@ -150,6 +161,15 @@ final class LivePlaybackController {
   /// candidate transition. A sweep superseded while the refresh ran releases
   /// the prefetch instead of consuming it.
   Future<PlayerHandle>? _engineSwitchPlayer;
+
+  final Set<PlayerHandle> _stagedCandidates = <PlayerHandle>{};
+
+  void _silenceStagedCandidates() {
+    for (final handle in _stagedCandidates) {
+      handle.playIntent = false;
+      unawaited(handle.silenceNow().catchError((Object _) {}));
+    }
+  }
 
   /// Bumped by [play] and [close]. A sweep captures it when it starts and
   /// abandons itself if it moved meanwhile.
@@ -400,6 +420,7 @@ final class LivePlaybackController {
     _playbackRequested = false;
     _playGeneration++;
 
+    _silenceStagedCandidates();
     _leaveOffline();
 
     _cancelRecoveryTimers();
@@ -513,6 +534,7 @@ final class LivePlaybackController {
     _playbackRequested = false;
     _playGeneration++;
 
+    _silenceStagedCandidates();
     _leaveOffline();
 
     _cancelRecoveryTimers();
@@ -539,6 +561,7 @@ final class LivePlaybackController {
     _playbackRequested = false;
     _playGeneration++;
 
+    _silenceStagedCandidates();
     _leaveOffline();
 
     _cancelRecoveryTimers();
@@ -608,9 +631,7 @@ final class LivePlaybackController {
       return;
     }
 
-    _recoveryController.add(
-      LiveRecoveryState(attempt: _recoveries, cause: _recoveryCause, offline: _offline),
-    );
+    _recoveryController.add(LiveRecoveryState(attempt: _recoveries, cause: _recoveryCause, offline: _offline));
   }
 
   void _resetRecoveryWindow() {
