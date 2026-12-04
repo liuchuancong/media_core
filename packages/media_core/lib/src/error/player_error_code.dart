@@ -217,6 +217,16 @@ final class PlayerErrorCode extends Equatable implements Comparable<PlayerErrorC
   /// Playback could not be started or continued for the current source.
   static const PlayerErrorCode playbackFailed = PlayerErrorCode._('PLAYBACK_FAILED', 'playbackFailed');
 
+  /// An auxiliary essence of the current source — a composite's external
+  /// audio or subtitle track — did not become playable on the engine while
+  /// the source itself plays.
+  ///
+  /// Reopening the same source replays the same fetch and fails the same
+  /// way, so this failure belongs to the host, which knows the source's
+  /// alternatives (a mirror URL, a muxed rendition); the recovery ladder
+  /// deliberately leaves it alone.
+  static const PlayerErrorCode trackAttachFailed = PlayerErrorCode._('TRACK_ATTACH_FAILED', 'trackAttachFailed');
+
   /// The backend stopped playing although no stop was requested.
   static const PlayerErrorCode unexpectedStop = PlayerErrorCode._('UNEXPECTED_STOP', 'unexpectedStop');
 
@@ -721,6 +731,7 @@ const List<PlayerErrorCode> _builtInValues = <PlayerErrorCode>[
 
   // Playback
   PlayerErrorCode.playbackFailed,
+  PlayerErrorCode.trackAttachFailed,
   PlayerErrorCode.unexpectedStop,
   PlayerErrorCode.playbackInvalidState,
   PlayerErrorCode.invalidSeekPosition,

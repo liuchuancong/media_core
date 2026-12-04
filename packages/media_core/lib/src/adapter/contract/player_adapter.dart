@@ -87,6 +87,12 @@ abstract interface class PlayerAdapter {
   /// Sets volume.
   Future<void> setVolume(double volume);
 
+  /// Silences the live engine without waiting behind queued playback commands.
+  ///
+  /// Disposal calls this before entering the normal command drain. Backends
+  /// with a serialized command API must override it with their immediate path.
+  Future<void> silenceNow();
+
   /// Sets playback speed.
   Future<void> setRate(double rate);
 

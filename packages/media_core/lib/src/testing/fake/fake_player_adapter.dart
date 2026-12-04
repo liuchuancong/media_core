@@ -130,6 +130,7 @@ final class FakePlayerAdapter implements PlayerAdapter {
   Future<void> initialize(PlayerAdapterContext context) async {
     calls.add('initialize');
     behavior.maybeFail('initialize');
+    await _gate('initialize');
 
     if (behavior.applyInitialConfig) {
       _mirror = _mirror.copyWith(volume: context.config.volume, rate: context.config.playbackRate);
@@ -143,6 +144,7 @@ final class FakePlayerAdapter implements PlayerAdapter {
   Future<void> open(PlayerSource source) async {
     calls.add('open');
     behavior.maybeFail('open');
+    await _gate('open');
     final uri = source.uri.toString();
     for (final needle in behavior.failOpenContaining) {
       if (uri.contains(needle)) {
@@ -214,6 +216,12 @@ final class FakePlayerAdapter implements PlayerAdapter {
     volumes.add(volume);
     _mirror = _mirror.copyWith(volume: volume.clamp(0.0, 1.0));
     _emit(PlayerAdapterEvent.volumeChanged(volume: _mirror.volume));
+  }
+
+  @override
+  Future<void> silenceNow() async {
+    calls.add('silenceNow');
+    await Future.wait<void>(<Future<void>>[setVolume(0), pause()]);
   }
 
   @override

@@ -298,6 +298,7 @@ final class ErrorFormatter {
     'BACKEND_FATAL': 'Playback backend encountered a fatal error',
 
     'PLAYBACK_FAILED': 'Playback failed',
+    'TRACK_ATTACH_FAILED': 'A media track failed to attach',
     'UNEXPECTED_STOP': 'Playback stopped unexpectedly',
     'PLAYBACK_INVALID_STATE': 'Playback is in an invalid state',
     'INVALID_SEEK_POSITION': 'Invalid seek position',

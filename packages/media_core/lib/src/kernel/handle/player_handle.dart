@@ -13,6 +13,7 @@ import 'package:media_core/src/adapter/state/player_adapter_metrics.dart';
 import 'package:media_core/src/core/config/player_config.dart';
 import 'package:media_core/src/core/model/player_identity.dart';
 import 'package:media_core/src/core/state/player_core_state.dart';
+import 'package:media_core/src/error/player_error_code.dart';
 import 'package:media_core/src/event/event_context.dart';
 import 'package:media_core/src/event/event_priority.dart';
 import 'package:media_core/src/event/player_event.dart';
@@ -28,6 +29,7 @@ import 'package:media_core/src/kernel/kernel_options.dart';
 import 'package:media_core/src/lifecycle/lifecycle_controller.dart';
 import 'package:media_core/src/lifecycle/lifecycle_snapshot.dart';
 import 'package:media_core/src/models/adapter/library.dart';
+import 'package:media_core/src/models/error/player_error.dart';
 import 'package:media_core/src/models/event/library.dart';
 import 'package:media_core/src/models/session/library.dart';
 import 'package:media_core/src/models/source/player_source.dart';
@@ -700,6 +702,29 @@ final class PlayerHandle implements RecoveryTarget {
   // Disposal
   // ---------------------------------------------------------------------------
 
+  /// Silences the live engine without waiting behind queued playback commands.
+  ///
+  /// Page teardown uses this while an open may still be in flight; the normal
+  /// command queue cannot guarantee that audio stops before the next surface.
+  Future<void> silenceNow() async {
+    if (_disposed) return;
+    await _silenceNow();
+  }
+
+  Future<void> _silenceNow() async {
+    try {
+      await _runtime.adapter.silenceNow().timeout(const Duration(milliseconds: 500));
+    } on Object catch (error, stackTrace) {
+      MediaCoreLog.warning(
+        LogCategory.lifecycle,
+        'immediate player silence failed',
+        error: error,
+        stackTrace: stackTrace,
+        fields: <String, Object?>{'player': _player.id.value},
+      );
+    }
+  }
+
   /// Releases all resources owned by this handle.
   Future<void> dispose() async {
     if (_disposed) {
@@ -718,6 +743,10 @@ final class PlayerHandle implements RecoveryTarget {
     _cancelActiveOperation(StateError('PlayerHandle for ${_player.id} is being disposed.'));
 
     _ladder.suspend();
+
+    // Disposal invalidates source guards, so a queued mute would be skipped
+    // while an older open kept the engine audible.
+    await _silenceNow();
 
     // Stop handle-level adapter events first, then tear down the
     // runtime (which detaches its own bindings).

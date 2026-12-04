@@ -69,6 +69,35 @@ void main() {
       expect(rig.fake.volumes, contains(0.4));
     });
 
+    test('immediate silence reaches the engine while an open is still queued', () async {
+      final openStarted = Completer<void>();
+      final openGate = Completer<void>();
+      final rig = _setup();
+      addTearDown(rig.handle.dispose);
+      addTearDown(() {
+        if (!openGate.isCompleted) openGate.complete();
+      });
+
+      await rig.handle.initialize();
+      rig.fake.gate = (call) {
+        if (call != 'open') return Future<void>.value();
+        if (!openStarted.isCompleted) openStarted.complete();
+        return openGate.future;
+      };
+      final source = PlayerSource.of(id: SourceId('s1'), uri: Uri.parse('https://example.com/a.flv'));
+      final opening = rig.handle.open(source);
+      await openStarted.future;
+
+      await rig.handle.silenceNow();
+
+      expect(rig.fake.calls, contains('silenceNow'));
+      expect(openGate.isCompleted, isFalse);
+      expect(rig.fake.openedSources, isEmpty);
+      openGate.complete();
+      await opening;
+      expect(rig.fake.openedSources, [source]);
+    });
+
     test('a rate change during an in-flight seek still completes the seek', () async {
       final rig = _setup();
       addTearDown(rig.handle.dispose);

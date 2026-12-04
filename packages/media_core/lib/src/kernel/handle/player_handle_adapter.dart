@@ -390,6 +390,21 @@ extension _HandleAdapterBridge on PlayerHandle {
       return;
     }
 
+    // A track-attach failure — the source plays, one auxiliary essence does
+    // not — replays identically under a reopen of the same source, and the
+    // host owns the alternatives (a mirror URL, a muxed rendition). The
+    // ladder entering here would race the host's own swap: each side's open
+    // supersedes the other's, and the viewer watches silent video loop while
+    // the two argue. Publish the error and leave the recovery to the host.
+    if (error is PlayerError && error.code == PlayerErrorCode.trackAttachFailed) {
+      MediaCoreLog.debug(
+        LogCategory.recovery,
+        'track-attach failure is host-owned; recovery left to the playback owner',
+        fields: <String, Object?>{'backend': _registration.id, 'message': message},
+      );
+      return;
+    }
+
     reportFailure(
       RecoveryFailure.fromMessage(message, error: error, stackTrace: stackTrace, source: RecoveryFailureSource.adapter),
     );

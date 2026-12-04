@@ -145,6 +145,7 @@ final class ErrorClassifier {
     // =========================================================================
 
     if (value == PlayerErrorCode.playbackFailed.value ||
+        value == PlayerErrorCode.trackAttachFailed.value ||
         value == PlayerErrorCode.unexpectedStop.value ||
         value == PlayerErrorCode.invalidSeekPosition.value ||
         value == PlayerErrorCode.invalidPlaybackRate.value ||

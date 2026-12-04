@@ -310,6 +310,11 @@ abstract base class PlayerAdapterBase implements PlayerAdapter {
   }
 
   @override
+  Future<void> silenceNow() async {
+    await Future.wait<void>(<Future<void>>[setVolume(0), pause()]);
+  }
+
+  @override
   Future<void> setRate(double rate) async {
     requireReady();
 

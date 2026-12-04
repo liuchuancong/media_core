@@ -111,6 +111,9 @@ final class _VideoAdapter implements PlayerAdapter, PlayerVideo {
   Future<void> setVolume(double volume) => _inner.setVolume(volume);
 
   @override
+  Future<void> silenceNow() => _inner.silenceNow();
+
+  @override
   Future<void> setRate(double rate) => _inner.setRate(rate);
 
   @override

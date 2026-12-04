@@ -175,6 +175,8 @@ final class PlayerKernel with WidgetsBindingObserver {
 
   final Map<PlayerId, PlayerHandle> _handles = {};
 
+  bool _disposed = false;
+
   static const int _maxPendingEngineReleases = 2;
 
   final Map<PlayerId, Future<void>> _releasing = {};
@@ -342,6 +344,10 @@ final class PlayerKernel with WidgetsBindingObserver {
     PlayerSource? source,
     String? preferredBackend,
   }) async {
+    if (_disposed) {
+      throw StateError('PlayerKernel is disposed');
+    }
+
     var effectiveSource = source;
     if (effectiveSource != null) {
       effectiveSource = await _resolveSource(effectiveSource);
@@ -417,14 +423,36 @@ final class PlayerKernel with WidgetsBindingObserver {
     handle.engineFallbackEnabled = options.enableFallback && config.enableFallback;
 
     try {
-      await handle.initialize();
-    } on Object {
+      await handle.initialize().timeout(PlayerConstants.initializationTimeout);
+    } on Object catch (error) {
       // The caller never received the handle, so nothing outside this method
       // can release it; a failed initialize must tear down the adapter and
       // the handle's own listeners itself instead of leaking both.
-      await handle.dispose();
+      if (error is TimeoutException) {
+        // Native initialization cannot be cancelled and disposal queues behind
+        // it. Retire the unregistered handle now, but do not make the caller
+        // wait for a native call that is already stuck.
+        unawaited(
+          handle.dispose().catchError((Object error, StackTrace stackTrace) {
+            MediaCoreLog.warning(
+              LogCategory.lifecycle,
+              'player initialize timed out; background disposal failed',
+              error: error,
+              stackTrace: stackTrace,
+              fields: <String, Object?>{'player': handle.id.value},
+            );
+          }),
+        );
+      } else {
+        await handle.dispose();
+      }
 
       rethrow;
+    }
+
+    if (_disposed) {
+      await handle.dispose();
+      throw StateError('PlayerKernel was disposed while creating a player');
     }
 
     _registerEverywhere(handle);
@@ -594,19 +622,21 @@ final class PlayerKernel with WidgetsBindingObserver {
     final releasing = handle.dispose();
     final tracked = Completer<void>();
     unawaited(
-      releasing.whenComplete(() {
-        _releasing.remove(playerId)?.ignore();
-        if (!tracked.isCompleted) tracked.complete();
-      }).catchError((Object error, StackTrace stackTrace) {
-        MediaCoreLog.warning(
-          LogCategory.lifecycle,
-          'player release failed; the engine-release guard stays until a release is confirmed',
-          error: error,
-          stackTrace: stackTrace,
-          fields: <String, Object?>{'player': playerId.value},
-        );
-        if (!tracked.isCompleted) tracked.complete();
-      }),
+      releasing
+          .whenComplete(() {
+            _releasing.remove(playerId)?.ignore();
+            if (!tracked.isCompleted) tracked.complete();
+          })
+          .catchError((Object error, StackTrace stackTrace) {
+            MediaCoreLog.warning(
+              LogCategory.lifecycle,
+              'player release failed; the engine-release guard stays until a release is confirmed',
+              error: error,
+              stackTrace: stackTrace,
+              fields: <String, Object?>{'player': playerId.value},
+            );
+            if (!tracked.isCompleted) tracked.complete();
+          }),
     );
     _releasing[playerId] = tracked.future;
 
@@ -999,6 +1029,11 @@ final class PlayerKernel with WidgetsBindingObserver {
   /// the memory ledger entry, and then tears down the shared services (preload
   /// manager, coordinator, pool, event bus) in that order.
   Future<void> dispose() async {
+    if (_disposed) {
+      return;
+    }
+    _disposed = true;
+
     if (_observesLifecycle) {
       _observesLifecycle = false;
 

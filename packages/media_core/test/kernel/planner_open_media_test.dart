@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:media_core/src/adapter/contract/player_adapter_capabilities.dart';
 import 'package:media_core/src/adapter/select/composite_support.dart';
@@ -182,6 +184,34 @@ void main() {
     test('is null for a plain PlayerSource that never crossed the bridge', () async {
       final handle = _handle(FakePlayerAdapter(id: 'plain'));
       expect(handle.timeline, isNull);
+    });
+  });
+
+  group('PlayerHandle.dispose', () {
+    test('silences the adapter before a queued playback command drains', () async {
+      final adapter = FakePlayerAdapter(id: 'release');
+      final handle = _handle(adapter);
+      await handle.initialize();
+      await handle.openMedia(
+        ProgressiveMediaSource(track: _videoTrack('https://example.com/release.mp4')),
+        autoPlay: false,
+      );
+
+      final playGate = Completer<void>();
+      adapter.gate = (call) => call == 'play' ? playGate.future : Future<void>.value();
+      final playing = handle.play().catchError((Object _) {});
+      await Future<void>.delayed(Duration.zero);
+
+      final disposing = handle.dispose();
+      await Future<void>.delayed(Duration.zero);
+
+      expect(adapter.volumes, contains(0));
+      expect(adapter.disposed, isFalse, reason: 'the old play command still owns the disposal queue');
+
+      playGate.complete();
+      await playing;
+      await disposing;
+      expect(adapter.disposed, isTrue);
     });
   });
 }
