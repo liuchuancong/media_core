@@ -98,6 +98,12 @@ final class AudioPlaybackController {
   bool _disposed = false;
   int _operation = 0;
 
+  /// True from a playAt's publish until its open completes: in this window
+  /// the engine still belongs to the previous track, so the transport ticks
+  /// it emits are the old song's position and must not be republished under
+  /// the track already on screen.
+  bool _openingTrack = false;
+
   /// Playback state stream; replays nothing, so seed from [state].
   Stream<AudioPlaybackState> get stateStream => _states.stream;
 
@@ -217,6 +223,7 @@ final class AudioPlaybackController {
     }
 
     final operation = ++_operation;
+    _openingTrack = true;
 
     _publish(
       track: track,
@@ -669,25 +676,32 @@ final class AudioPlaybackController {
       return;
     }
 
-    _armLoadTimeout(track, operation);
+    try {
+      _armLoadTimeout(track, operation);
 
-    // A new engine starts unmuted; replay the controller's requested mute
-    // before opening so global or local silence survives track changes.
-    if (_state.muted) await handle.setMute(muted: true);
+      // A new engine starts unmuted; replay the controller's requested mute
+      // before opening so global or local silence survives track changes.
+      if (_state.muted) await handle.setMute(muted: true);
 
-    await handle.open(
-      source.toPlayerSource(trackId: track.id, title: track.displayName),
-      // Explicit: a music player starts the song it was asked to play. The
-      // handle's config default exists for VOD callers who open-then-decide.
-      autoPlay: true,
-    );
+      await handle.open(
+        source.toPlayerSource(trackId: track.id, title: track.displayName),
+        // Explicit: a music player starts the song it was asked to play. The
+        // handle's config default exists for VOD callers who open-then-decide.
+        autoPlay: true,
+      );
 
-    _publish(quality: source.quality, duration: source.duration ?? track.duration ?? Duration.zero);
+      _publish(quality: source.quality, duration: source.duration ?? track.duration ?? Duration.zero);
 
-    _log.info(
-      'track opened',
-      fields: <String, Object?>{'track': track.displayName, 'index': queue.index, 'quality': source.quality?.id},
-    );
+      _log.info(
+        'track opened',
+        fields: <String, Object?>{'track': track.displayName, 'index': queue.index, 'quality': source.quality?.id},
+      );
+    } finally {
+      // The window closes when the open settles — success, error, or a
+      // supersede, where the newer playAt has already re-armed it and this
+      // finally must not shorten the newer window.
+      if (operation == _operation) _openingTrack = false;
+    }
   }
 
   void _onAdapterEvent(PlayerAdapterEvent event) {
@@ -762,6 +776,11 @@ final class AudioPlaybackController {
   }
 
   void _onPlaybackState(PlayerTransportState playback) {
+    // See _openingTrack: until the open settles, these ticks are the
+    // previous track's position arriving under the new track's name.
+    if (_openingTrack) {
+      return;
+    }
     _publish(
       playing: playback.isPlaying,
       position: playback.position,
