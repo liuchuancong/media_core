@@ -75,6 +75,7 @@ class MediaKitVideoView extends StatelessWidget {
           controller: controller,
           fit: fit,
           controls: controls ?? noEngineVideoControls,
+          pauseUponEnteringBackgroundMode: false,
           width: width,
           height: height,
           fill: fill,

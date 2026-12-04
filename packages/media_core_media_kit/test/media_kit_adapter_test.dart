@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart' show TargetPlatform, defaultTargetPlatform;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:media_core/media_core.dart' show MediaTrack, MediaTrackType;
 import 'package:media_core_media_kit/media_core_media_kit.dart';
 
 void main() {
@@ -171,6 +172,80 @@ void main() {
 
       expect(adapter.available, isFalse);
       expect(adapter.hasDecodedVideoFrame, isFalse);
+    });
+  });
+
+  group('Composite audio attachment', () {
+    test('the preferred external audio is loaded and selected in the current file', () {
+      final track = MediaTrack.of(
+        uri: Uri.parse('https://example.com/audio.m4s'),
+        kind: MediaTrackType.audio,
+        codec: 'aac',
+        language: 'zh',
+      );
+
+      expect(externalAudioAddCommand(track.uri.toString(), track, selected: true), <String>[
+        'audio-add',
+        'https://example.com/audio.m4s',
+        'select',
+        'aac',
+        'zh',
+      ]);
+    });
+
+    test('later external audio tracks do not steal the preferred selection', () {
+      final track = MediaTrack.of(
+        uri: Uri.parse('https://example.com/dolby.m4s'),
+        kind: MediaTrackType.audio,
+        codec: 'eac3',
+      );
+
+      expect(externalAudioAddCommand(track.uri.toString(), track, selected: false), <String>[
+        'audio-add',
+        'https://example.com/dolby.m4s',
+        'auto',
+        'eac3',
+        'auto',
+      ]);
+    });
+  });
+
+  group('sameCompositeHeaders', () {
+    // The CDN gate this guards: Bilibili's edges answer a request that
+    // carries user-agent but not referer with 403 (observed on the wire),
+    // so a set recorded as present must match pair for pair — an absent
+    // referer must read as "not on the player" and trigger the write.
+    test('the same pairs match order-free', () {
+      expect(
+        sameCompositeHeaders(<String, String>{'referer': 'https://www.bilibili.com/', 'user-agent': 'Chrome'},
+            <String, String>{'user-agent': 'Chrome', 'referer': 'https://www.bilibili.com/'}),
+        isTrue,
+      );
+    });
+
+    test('a missing referer is not the set on the player', () {
+      expect(
+        sameCompositeHeaders(
+          <String, String>{'user-agent': 'Chrome'},
+          <String, String>{'user-agent': 'Chrome', 'referer': 'https://www.bilibili.com/'},
+        ),
+        isFalse,
+      );
+    });
+
+    test('a changed value is not the set on the player', () {
+      expect(
+        sameCompositeHeaders(
+          <String, String>{'user-agent': 'Chrome', 'referer': 'https://www.bilibili.com/'},
+          <String, String>{'user-agent': 'libmpv', 'referer': 'https://www.bilibili.com/'},
+        ),
+        isFalse,
+      );
+    });
+
+    test('empty against empty matches; empty against populated does not', () {
+      expect(sameCompositeHeaders(<String, String>{}, <String, String>{}), isTrue);
+      expect(sameCompositeHeaders(<String, String>{}, <String, String>{'referer': 'x'}), isFalse);
     });
   });
 

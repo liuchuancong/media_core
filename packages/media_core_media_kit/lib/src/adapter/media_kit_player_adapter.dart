@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert' show jsonDecode;
 import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart' show TargetPlatform, ValueListenable, defaultTargetPlatform, kIsWeb;
@@ -31,6 +32,30 @@ import 'package:media_kit_video/media_kit_video.dart' as mkv;
 // only the class itself may touch.
 part 'media_kit_player_adapter_engine.dart';
 part 'media_kit_player_adapter_diagnostics.dart';
+
+/// Builds mpv's runtime command for loading one external audio track.
+List<String> externalAudioAddCommand(String url, MediaTrack track, {required bool selected}) => <String>[
+  'audio-add',
+  url,
+  if (selected) 'select' else 'auto',
+  track.codec ?? 'external',
+  track.language ?? 'auto',
+];
+
+/// Whether two composite request-header maps carry the same name/value pairs.
+///
+/// Order-free — every consumer here matches header names case-insensitively
+/// and the sanitizer lower-cases them before any write — so only the pair
+/// set matters. Used to decide that a header set already on the player must
+/// not be written again: the side-channel write clears and rebuilds the
+/// list, and a fetch started in that window catches a half-built set.
+bool sameCompositeHeaders(Map<String, String> onPlayer, Map<String, String> wanted) {
+  if (onPlayer.length != wanted.length) return false;
+  for (final entry in onPlayer.entries) {
+    if (wanted[entry.key] != entry.value) return false;
+  }
+  return true;
+}
 
 /// The media_kit (libmpv) engine, driven through the shared `PlayerAdapter` contract.
 final class MediaKitPlayerAdapter extends PlayerAdapterBase implements PlayerVideo {
@@ -211,6 +236,16 @@ final class MediaKitPlayerAdapter extends PlayerAdapterBase implements PlayerVid
   /// actually wrote some. See [_resetCompositeSideChannels].
   bool _compositeSideChannelsUsed = false;
 
+  /// The composite request headers currently sitting on the player, or null.
+  ///
+  /// Written before the load starts (see the pre-load write in
+  /// [onBeforeOpen]) and by the per-track path only when the set differs.
+  /// The value equality lets the attach and its retry skip the
+  /// clear-and-rebuild write when the headers are already in place — a
+  /// rebuild is itself a window where a fetch could catch a half-written
+  /// list, which is the failure the pre-load write exists to prevent.
+  Map<String, String>? _compositeHeadersOnPlayer;
+
   /// Retires the previous attach's track verifier: every attach and every
   /// side-channel reset advances it, and a watcher whose generation no
   /// longer matches stops where it stands. See [_verifyExternalAudioTrack].
@@ -286,11 +321,10 @@ final class MediaKitPlayerAdapter extends PlayerAdapterBase implements PlayerVid
       return const SizedBox.shrink();
     }
 
-    return ValueListenableBuilder<BoxFit>(
-      valueListenable: _fitNotifier,
-      builder: (context, fit, _) {
-        return mkv.Video(controller: controller, fit: fit, controls: noEngineVideoControls);
-      },
+    return _AdaptiveVideoHost(
+      controller: controller,
+      fitListenable: _fitNotifier,
+      resizeOutput: !kIsWeb && defaultTargetPlatform == TargetPlatform.windows,
     );
   }
 
@@ -333,7 +367,18 @@ final class MediaKitPlayerAdapter extends PlayerAdapterBase implements PlayerVid
 
   final Stopwatch _frameHeartbeatClock = Stopwatch();
 
+  Timer? _frameHeartbeatTimer;
+
+  bool _frameHeartbeatInFlight = false;
+
   int _lastFrameHeartbeatMs = -frameHeartbeatIntervalMs;
+
+  /// Minimum spacing between published buffer metrics snapshots.
+  static const int bufferIntervalMs = 500;
+
+  final Stopwatch _bufferClock = Stopwatch()..start();
+
+  int _lastBufferMs = -bufferIntervalMs;
 
   /// Minimum spacing between published loudness readings. The probe's
   /// metadata updates far faster than a meter needs to repaint.
@@ -377,15 +422,12 @@ final class MediaKitPlayerAdapter extends PlayerAdapterBase implements PlayerVid
 
     _subscribeStreams();
 
-    // Video frame progress is intentionally Windows-only.
+    // Video frame progress is intentionally Windows-only, polled at 1 Hz
+    // instead of observing `estimated-vf-fps` at 60 Hz (which acquires libmpv's
+    // core lock synchronously on the UI isolate every video frame).
     if (_supportsVideoFrameProgress) {
       _observeDecodedFrames();
     }
-
-    // The loudness probe only reports when the audio chain itself
-    // carries an ebur128 filter, so observing unconditionally is
-    // harmless on chains without one.
-    _observeLoudness();
 
     // Options the caller pushed before this adapter was initialized ride
     // along to the engine's first moment. The writes are independent, so
@@ -397,7 +439,18 @@ final class MediaKitPlayerAdapter extends PlayerAdapterBase implements PlayerVid
       // A key the caller named is theirs, not a default's: the live-open
       // table leaves anything written by name alone.
       _hostOptionKeys.addAll(stashed.map((option) => option.key));
+      _maybeObserveLoudness(stashed);
       await Future.wait(<Future<bool>>[for (final EngineOption option in stashed) _applyNativeOption(option)]);
+    }
+
+    // Keep non-live players (wallpaper, previews, VOD) memory-bounded too:
+    // media_kit defaults to 32+32 MiB with `cache-on-disk: yes`.
+    final baseline = <Future<bool>>[
+      if (!_hostOptionKeys.contains('cache-on-disk')) _setNativeProperty('cache-on-disk', 'no'),
+      if (!_hostOptionKeys.contains('demuxer-max-back-bytes')) _setNativeProperty('demuxer-max-back-bytes', '4194304'),
+    ];
+    if (baseline.isNotEmpty) {
+      await Future.wait(baseline);
     }
   }
 
@@ -417,6 +470,7 @@ final class MediaKitPlayerAdapter extends PlayerAdapterBase implements PlayerVid
     // media_kit's command lock still executes them in the order listed,
     // and each outcome lands back at its option's index.
     _hostOptionKeys.addAll(options.map((option) => option.key));
+    _maybeObserveLoudness(options);
 
     final applied = await Future.wait(<Future<bool>>[
       for (final EngineOption option in options) _applyNativeOption(option),
@@ -452,7 +506,29 @@ final class MediaKitPlayerAdapter extends PlayerAdapterBase implements PlayerVid
     // Whatever a previous composite source left in mpv's side channels
     // (external tracks, alignment delay, request headers) is player-global
     // and would otherwise reach this load. See [_resetCompositeSideChannels].
-    if (_compositeSideChannelsUsed) await _resetCompositeSideChannels();
+    if (_compositeSideChannelsUsed) {
+      _compositeHeadersOnPlayer = null;
+      await _resetCompositeSideChannels();
+    } else {
+      _compositeHeadersOnPlayer = null;
+    }
+
+    // A composite's request headers go on the player before the load starts,
+    // not with the track work after it: mpv's demuxer threads race the
+    // runtime writes, and a fetch that wins the race goes out with half the
+    // header set — user-agent without Referer — which Bilibili's CDN edges
+    // answer with 403 (both must be present; observed on the wire through a
+    // header-logging proxy, and reproduced at a few-percent rate by the
+    // harness). Written here the headers are part of the option state the
+    // very first fetch sees, for the primary as much as for the external
+    // essences. media_kit's own load hook re-writes the same values for the
+    // primary mid-load; identical content, so that late write is a no-op.
+    final compositeSource = MediaSourceBridge.compositeFromPlayerSource(source);
+    final nativeBeforeLoad = _player?.platform;
+    if (compositeSource != null && nativeBeforeLoad != null && source.hasHeaders) {
+      final applied = await _applyTrackNetworkHeaders(nativeBeforeLoad, source.headers!.values);
+      _compositeHeadersOnPlayer = applied ? source.headers!.values : null;
+    }
 
     // The properties a live input needs are set here rather than at creation
     // because they describe the input, not the player, and the player outlives
@@ -554,9 +630,7 @@ final class MediaKitPlayerAdapter extends PlayerAdapterBase implements PlayerVid
       // A composite (Bilibili DASH: video.m4s + audio.m4s) arrives here with
       // the primary video URI flattened by [MediaSourceBridge] and the full
       // track list parked in metadata. MPV has no native merge, so the extra
-      // audio essences ride mpv's side channel: `--audio-file` (append through
-      // the mpv `audio-files` list). The primary video is the open() target;
-      // every remaining audio track is attached on top of it.
+      // audio essences are loaded into the current file with `audio-add`.
       await _attachCompositeAudio(source);
     }
 
@@ -578,15 +652,14 @@ final class MediaKitPlayerAdapter extends PlayerAdapterBase implements PlayerVid
     _diagnostics.finishOpen();
   }
 
-  /// Routes a [CompositeMediaSource]'s extra essences through MPV's
-  /// external `audio-files` / `sub-files` side channels.
+  /// Routes a [CompositeMediaSource]'s extra audio through MPV's `audio-add`
+  /// command and its subtitles through the `sub-files` side channel.
   ///
   /// No-op for progressive sources and for composites with at most one audio
-  /// track already served by the primary. Attachment is best-effort — a
-  /// rejected URL must not kill the primary video — but never silent: every
-  /// failure is logged with the track and the mpv error, because "the video
-  /// plays and nobody noticed the audio is gone" is the one outcome this
-  /// whole composite model exists to make loud.
+  /// track already served by the primary. Attachment is best-effort for extra
+  /// language tracks, but failure of the preferred track is reported through
+  /// the adapter error stream: "the video plays and nobody noticed the audio
+  /// is gone" is the one outcome this composite model exists to prevent.
   Future<void> _attachCompositeAudio(PlayerSource source) async {
     final composite = MediaSourceBridge.compositeFromPlayerSource(source);
     if (composite == null) return;
@@ -602,16 +675,30 @@ final class MediaKitPlayerAdapter extends PlayerAdapterBase implements PlayerVid
 
     final primaryUri = composite.primaryVideo?.uri ?? composite.primaryAudio?.uri;
     final generation = ++_compositeAttachGeneration;
+    // Wait for mpv's asynchronous `loadlist` + `on_load` hook to finish opening
+    // the primary video before applying side-channel headers and `audio-add`.
+    // Without this barrier, media_kit's `on_unload`/`on_load` hook can clear or
+    // overwrite `http-header-fields` and drop an early `audio-add` command,
+    // causing Bilibili DASH audio fetches to fail with HTTP 403 or disappear.
+    final native = _player?.platform;
+    if (native == null) {
+      _warnNoSideChannel();
+      return;
+    }
+    for (var i = 0; i < 60; i++) {
+      if (generation != _compositeAttachGeneration || _player == null) return;
+      final count = int.tryParse(await _readNativeProperty('track-list/count') ?? '') ?? 0;
+      if (count > 0) break;
+      await Future<void>.delayed(const Duration(milliseconds: 40));
+    }
+    if (generation != _compositeAttachGeneration || _player == null) return;
+
     var firstAudio = true;
+    var audioIndex = 0;
     for (final track in composite.audioTracks) {
       if (track.uri == primaryUri) continue; // already the open() target
       final url = track.uri.toString();
       if (url.isEmpty) continue;
-      final native = _player?.platform;
-      if (native == null) {
-        _warnNoSideChannel();
-        return;
-      }
 
       if (firstAudio) {
         _compositeSideChannelsUsed = true;
@@ -622,11 +709,37 @@ final class MediaKitPlayerAdapter extends PlayerAdapterBase implements PlayerVid
       // mpv fetches an external `audio-files` entry with its GLOBAL network
       // options, not the per-Media httpHeaders the primary open() carried, so
       // mirror the track's request headers onto the player first (Referer /
-      // Cookie via http-header-fields; User-Agent via its own option).
+      // Cookie via http-header-fields; User-Agent via its own option). When
+      // the set already sits there from the pre-load write, leave it alone:
+      // this path clears and rebuilds the list, and a fetch started by the
+      // very `audio-add` below could catch the rebuilt-in-progress state —
+      // the exact race the pre-load write exists to close.
       _compositeSideChannelsUsed = true;
-      await _applyTrackNetworkHeaders(native, track.headers?.values ?? const <String, String>{});
-      await _sideChannelAppend(native, 'audio-files', url, track);
-      unawaited(_verifyExternalAudioTrack(native, url, generation));
+      final trackHeaders = track.headers?.values ?? const <String, String>{};
+      if (!sameCompositeHeaders(_compositeHeadersOnPlayer ?? const <String, String>{}, trackHeaders)) {
+        final applied = await _applyTrackNetworkHeaders(native, trackHeaders);
+        _compositeHeadersOnPlayer = applied && trackHeaders.isNotEmpty ? trackHeaders : null;
+      }
+      final isRequired = audioIndex == 0;
+      try {
+        await (native as dynamic).command(externalAudioAddCommand(url, track, selected: isRequired));
+      } on Object catch (error) {
+        MediaCoreLog.warning(
+          LogCategory.renderer,
+          'composite audio-add failed for $url: $error',
+          fields: <String, Object?>{'kind': track.kind.name, if (track.language != null) 'language': track.language},
+        );
+        if (isRequired) {
+          reportEngineError(
+            message: 'The external audio track could not be loaded',
+            code: PlayerErrorCode.trackAttachFailed,
+            cause: error,
+          );
+          return;
+        }
+      }
+      audioIndex++;
+      unawaited(_verifyExternalAudioTrack(native, track, url, generation, isRequired: isRequired));
     }
 
     // Subtitles ride the same side channel. mpv's `sub-files` takes file
@@ -701,8 +814,14 @@ final class MediaKitPlayerAdapter extends PlayerAdapterBase implements PlayerVid
   /// than dropped: this path feeds the side-channel essences, so a silently
   /// missing Referer shows up as an audio track that 403s while the video
   /// keeps playing.
-  Future<void> _applyTrackNetworkHeaders(dynamic native, Map<String, String> headers) async {
-    if (headers.isEmpty) return;
+  /// Puts [headers] on the player's network state for the external fetches.
+  ///
+  /// Returns whether the whole set actually landed: the caller records the
+  /// applied set to skip redundant rewrites, and a set recorded as present
+  /// when mpv refused it would suppress the one retry that could fix the
+  /// fetch. An empty [headers] is vacuously applied.
+  Future<bool> _applyTrackNetworkHeaders(dynamic native, Map<String, String> headers) async {
+    if (headers.isEmpty) return true;
 
     final Map<String, String> sanitized;
     try {
@@ -726,10 +845,11 @@ final class MediaKitPlayerAdapter extends PlayerAdapterBase implements PlayerVid
         'essence will be fetched without them',
         error: error,
       );
-      return;
+      return false;
     }
     final userAgent = sanitized.remove('user-agent');
 
+    var applied = true;
     if (userAgent != null) {
       try {
         await (native as dynamic).setProperty('user-agent', userAgent);
@@ -738,15 +858,21 @@ final class MediaKitPlayerAdapter extends PlayerAdapterBase implements PlayerVid
         // the request a CDN answers with 403; the audio track then fails for
         // a reason nothing else would report.
         MediaCoreLog.warning(LogCategory.network, 'side-channel user-agent was not applied: $error', error: error);
+        applied = false;
       }
     }
 
-    if (sanitized.isEmpty) return;
+    if (sanitized.isEmpty) return applied;
     final fields = HttpHeaderSanitizer.mpvFields(sanitized);
     try {
-      await (native as dynamic).setProperty('http-header-fields', fields);
+      // Use per-entry `change-list` append commands so header values containing
+      // commas (such as User-Agent or Cookie) are never split by mpv's string
+      // list parser, and avoid passing a List to `setProperty(String, String)`.
+      for (final command in mpvListOptionCommands('http-header-fields', fields)) {
+        await (native as dynamic).command(command);
+      }
     } on Object catch (error) {
-      // Older mpv builds take a comma-joined string; best-effort fallback.
+      // Best-effort fallback if a host build lacks `change-list`.
       try {
         await (native as dynamic).setProperty('http-header-fields', fields.join(','));
       } on Object catch (fallbackError) {
@@ -757,8 +883,10 @@ final class MediaKitPlayerAdapter extends PlayerAdapterBase implements PlayerVid
           'fetched without Referer or Cookie',
           error: fallbackError,
         );
+        applied = false;
       }
     }
+    return applied;
   }
 
   /// Watches mpv's track list for the external audio the side channel was
@@ -771,33 +899,92 @@ final class MediaKitPlayerAdapter extends PlayerAdapterBase implements PlayerVid
   /// watcher polls for the track the append named: it appears and rides the
   /// selection, or the log says so with the URL. Fire-and-forget — the open
   /// path never waits on it — and a newer attach or a side-channel reset
-  /// retires it through the generation.
-  Future<void> _verifyExternalAudioTrack(dynamic native, String url, int generation) async {
-    const attempts = 32;
+  /// retires it through the generation. Only [isRequired] failures reach the
+  /// error stream; optional language tracks keep best-effort behavior.
+  ///
+  /// The window is generous on purpose — twelve seconds, not the eight a
+  /// fast CDN taught. A PCDN edge can spend that long on TLS and probing
+  /// before the demuxer opens, and a track that lands at second nine is a
+  /// working audio track, not a failure; reporting at second eight made the
+  /// host tear down a source mpv was still loading. When nothing appeared,
+  /// one `audio-add` retry re-issues the append — a refused handshake or a
+  /// dropped connection does recur — and gets six more seconds.
+  Future<void> _verifyExternalAudioTrack(
+    dynamic native,
+    MediaTrack track,
+    String url,
+    int generation, {
+    required bool isRequired,
+  }) async {
     const pause = Duration(milliseconds: 250);
-    for (var i = 0; i < attempts; i++) {
-      await Future<void>.delayed(pause);
-      if (generation != _compositeAttachGeneration || _player == null) return;
-      final entry = await _externalAudioEntry(native);
-      if (entry == null) continue;
-      final (index, id, selected) = entry;
-      if (selected == 'true') return;
-      await _setNativeProperty('aid', id);
-      final now = await _readNativeProperty('track-list/$index/selected');
-      if (now == 'true') {
-        MediaCoreLog.info(
+    for (var round = 0; round < 2; round++) {
+      if (round > 0) {
+        MediaCoreLog.warning(
           LogCategory.renderer,
-          'the composite audio was attached but left unselected; aid named',
-          fields: <String, Object?>{'url': url, 'aid': id},
+          'the composite audio never appeared; removing the dead entry and '
+          're-issuing audio-add once',
+          fields: <String, Object?>{'url': url},
         );
-      } else {
-        MediaCoreLog.error(
-          LogCategory.renderer,
-          'the composite audio stayed unselected after naming aid $id',
-          fields: <String, Object?>{'url': url, 'selected': now},
-        );
+        // A failed external track entry stays failed: re-issuing audio-add
+        // over it only re-selects the dead probe, which is why the one
+        // retry never helped. Remove the entry first so the retry actually
+        // re-fetches the URL — with the headers as they stand on the player
+        // now, which the pre-load write already put in place.
+        await _removeExternalAudioTrack(native, url);
+        final retryHeaders = track.headers?.values ?? const <String, String>{};
+        if (!sameCompositeHeaders(_compositeHeadersOnPlayer ?? const <String, String>{}, retryHeaders)) {
+          final applied = await _applyTrackNetworkHeaders(native, retryHeaders);
+          _compositeHeadersOnPlayer = applied && retryHeaders.isNotEmpty ? retryHeaders : null;
+        }
+        try {
+          await (native as dynamic).command(externalAudioAddCommand(url, track, selected: isRequired));
+        } on Object catch (error) {
+          MediaCoreLog.warning(
+            LogCategory.renderer,
+            'composite audio-add retry failed for $url: $error',
+            fields: <String, Object?>{'kind': track.kind.name, if (track.language != null) 'language': track.language},
+          );
+          break;
+        }
       }
-      return;
+      final attempts = round == 0 ? 48 : 24;
+      for (var i = 0; i < attempts; i++) {
+        await Future<void>.delayed(pause);
+        if (generation != _compositeAttachGeneration || _player == null) return;
+        final entry = await _externalAudioEntry(native);
+        if (entry == null) continue;
+        final (index, id, selected) = entry;
+        if (selected == 'true') return;
+        await _setNativeProperty('aid', id);
+        // Re-read through the JSON list: a flag's sub-property string form is
+        // `yes`/`no`, never `true` — the old string compare named aid and then
+        // reported the selection it had just made as failed.
+        final entriesAfter = await _trackListEntries();
+        final now = (entriesAfter != null && index < entriesAfter.length)
+            ? '${(entriesAfter[index] as Map?)?['selected'] == true}'
+            : 'false';
+        if (now == 'true') {
+          MediaCoreLog.info(
+            LogCategory.renderer,
+            'the composite audio was attached but left unselected; aid named',
+            fields: <String, Object?>{'url': url, 'aid': id},
+          );
+        } else {
+          MediaCoreLog.error(
+            LogCategory.renderer,
+            'the composite audio stayed unselected after naming aid $id',
+            fields: <String, Object?>{'url': url, 'selected': now},
+          );
+          if (isRequired) {
+            reportEngineError(
+              message: 'The external audio track could not be selected',
+              code: PlayerErrorCode.trackAttachFailed,
+              cause: StateError('MPV rejected audio track $id'),
+            );
+          }
+        }
+        return;
+      }
     }
     MediaCoreLog.error(
       LogCategory.renderer,
@@ -806,22 +993,73 @@ final class MediaKitPlayerAdapter extends PlayerAdapterBase implements PlayerVid
       'the headers it was handed',
       fields: <String, Object?>{'url': url},
     );
+    if (isRequired) {
+      reportEngineError(
+        message: 'The external audio track did not become playable',
+        code: PlayerErrorCode.trackAttachFailed,
+        cause: const FormatException('MPV did not expose the external audio track'),
+      );
+    }
   }
 
   /// The first audio track in mpv's list that came from the side channel:
   /// its index in the list, its id and whether it is selected — null while
   /// the demuxer has not opened it yet.
+  ///
+  /// The whole list is read once as JSON instead of walking
+  /// `track-list/$i/...` sub-properties: mpv renders a flag's string form as
+  /// `yes`/`no`, and a watcher comparing those to `true` sees nothing — the
+  /// track sits in the list, selected and playing, while the watcher keeps
+  /// reporting it missing (this exact blindness turned a working attach into
+  /// a destructive remove-and-retry cascade).
   Future<(int, String, String)?> _externalAudioEntry(dynamic native) async {
-    final count = int.tryParse(await _readNativeProperty('track-list/count') ?? '');
-    if (count == null || count <= 0) return null;
-    for (var i = 0; i < count; i++) {
-      if (await _readNativeProperty('track-list/$i/type') != 'audio') continue;
-      if (await _readNativeProperty('track-list/$i/external') != 'true') continue;
-      final id = await _readNativeProperty('track-list/$i/id') ?? '';
-      final selected = await _readNativeProperty('track-list/$i/selected') ?? 'false';
-      return (i, id, selected);
+    final entries = await _trackListEntries();
+    if (entries == null) return null;
+    for (var i = 0; i < entries.length; i++) {
+      final entry = entries[i];
+      if (entry is! Map) continue;
+      if (entry['type'] != 'audio') continue;
+      if (entry['external'] != true) continue;
+      return (i, '${entry['id'] ?? ''}', entry['selected'] == true ? 'true' : 'false');
     }
     return null;
+  }
+
+  /// mpv's `track-list` decoded from its JSON string form, or null when the
+  /// engine has no answer — the one read that carries booleans as booleans.
+  Future<List<Object?>?> _trackListEntries() async {
+    final raw = await _readNativeProperty('track-list');
+    if (raw == null || raw.isEmpty) return null;
+    try {
+      final decoded = jsonDecode(raw);
+      return decoded is List ? decoded : null;
+    } on FormatException {
+      return null;
+    }
+  }
+
+  /// Removes the external audio track entry mpv kept for [url], if any.
+  ///
+  /// A probe that failed — a refused fetch leaves the entry with no playable
+  /// stream — stays failed for the life of the file: `audio-add` over it only
+  /// re-selects the corpse. Removing the entry is what lets a retry actually
+  /// fetch again. Reads the JSON list: the flag sub-properties stringify as
+  /// `yes`/`no` and never match `true`.
+  Future<void> _removeExternalAudioTrack(dynamic native, String url) async {
+    final entries = await _trackListEntries();
+    if (entries == null) return;
+    for (var i = 0; i < entries.length; i++) {
+      final entry = entries[i];
+      if (entry is! Map) continue;
+      if (entry['type'] != 'audio') continue;
+      if (entry['external'] != true) continue;
+      final filename = '${entry['external-filename'] ?? ''}';
+      if (filename != url) continue;
+      final id = '${entry['id'] ?? ''}';
+      if (id.isEmpty) return;
+      await _runNativeCommand(<String>['audio-remove', id]);
+      return;
+    }
   }
 
   @override
@@ -863,6 +1101,14 @@ final class MediaKitPlayerAdapter extends PlayerAdapterBase implements PlayerVid
   Future<void> onSetVolume(double volume) => player.setVolume(volume.clamp(0.0, 1.0) * 100.0);
 
   @override
+  Future<void> silenceNow() async {
+    await Future.wait<bool>(<Future<bool>>[
+      _runNativeCommand(<String>['set-property', 'volume', '0']),
+      _runNativeCommand(<String>['set-property', 'pause', 'true']),
+    ]);
+  }
+
+  @override
   Future<void> onSetRate(double rate) {
     // Live streams have no meaningful playback speed; honouring the
     // command would pitch-shift a broadcast.
@@ -901,7 +1147,9 @@ final class MediaKitPlayerAdapter extends PlayerAdapterBase implements PlayerVid
     _positionThrottle.dispose();
     _diagnostics.close();
 
-    // Stop the frame heartbeat clock before tearing down the player.
+    // Stop the frame heartbeat timer and clock before tearing down the player.
+    _frameHeartbeatTimer?.cancel();
+    _frameHeartbeatTimer = null;
     if (_frameHeartbeatClock.isRunning) {
       _frameHeartbeatClock.stop();
     }
@@ -1117,54 +1365,40 @@ final class MediaKitPlayerAdapter extends PlayerAdapterBase implements PlayerVid
       return;
     }
 
-    if (_frameHeartbeatClock.isRunning) {
+    if (_frameHeartbeatTimer != null) {
       return;
     }
 
     _frameHeartbeatClock.start();
+    _frameHeartbeatTimer = Timer.periodic(
+      const Duration(milliseconds: frameHeartbeatIntervalMs),
+      (_) => unawaited(_pollDecodedFrames()),
+    );
+  }
 
-    const property = 'estimated-vf-fps';
-
+  Future<void> _pollDecodedFrames() async {
+    if (isDisposed || !_hasOpened || !_playingNow || _frameHeartbeatInFlight) {
+      return;
+    }
+    _frameHeartbeatInFlight = true;
     try {
-      final native = player.platform;
+      final value = await _readNativeProperty('estimated-vf-fps');
+      if (value != null && value.isNotEmpty) {
+        _onNativeFrameSignal('estimated-vf-fps', value);
+      }
+    } finally {
+      _frameHeartbeatInFlight = false;
+    }
+  }
 
-      // `estimated-vf-fps` is used only as a video-output heartbeat.
-      // It is not treated as an exact decoded-frame counter.
-      //
-      // Do not replace this with position / width / height changes:
-      // those signals do not prove that video frames are progressing.
-      //
-      // The observe call completes asynchronously and can fail on its own
-      // future (a disposed player, or the already-observed error an
-      // injected shared player answers with); routing the future keeps that
-      // failure inside this handler instead of escaping the try/catch as an
-      // unhandled zone error.
-      final observation =
-          // observeProperty lives on the concrete NativePlayer surface, not
-          // on the shared platform type; probing dynamically matches the
-          // loudness observer below.
-          // ignore: avoid_dynamic_calls
-          (native as dynamic).observeProperty?.call(property, (dynamic value) async {
-                _onNativeFrameSignal(property, value?.toString() ?? '');
-              })
-              as Future<void>?;
-      unawaited(
-        observation?.catchError((Object error, StackTrace stackTrace) {
-          MediaCoreLog.warning(
-            LogCategory.renderer,
-            'observeProperty failed: $error',
-            error: error,
-            stackTrace: stackTrace,
-          );
-        }),
-      );
-    } on Object catch (error, stackTrace) {
-      MediaCoreLog.warning(
-        LogCategory.renderer,
-        'observeProperty failed: $error',
-        error: error,
-        stackTrace: stackTrace,
-      );
+  void _maybeObserveLoudness(List<EngineOption> options) {
+    if (_loudnessClock.isRunning) return;
+    for (final option in options) {
+      if (option.key != 'af') continue;
+      if (option.value.toString().contains('ebur128')) {
+        _observeLoudness();
+        return;
+      }
     }
   }
 
@@ -1413,6 +1647,9 @@ final class MediaKitPlayerAdapter extends PlayerAdapterBase implements PlayerVid
   }
 
   void _onBuffer(Duration buffered) {
+    final now = _bufferClock.elapsedMilliseconds;
+    if (now - _lastBufferMs < bufferIntervalMs) return;
+    _lastBufferMs = now;
     updateMetrics((m) => m.copyWith(buffered: buffered));
   }
 
@@ -1459,4 +1696,97 @@ final class MediaKitPlayerAdapter extends PlayerAdapterBase implements PlayerVid
     // extra audio through mpv's side channel.
     compositeSupport: CompositeSupport.externalAudio,
   );
+}
+
+/// Hosts `mkv.Video` and debounces native output texture resizing on Windows
+/// (matching the reference's 180 ms output scaling) so compact windows, PiP,
+/// hover previews, and multiview panes do not allocate full 4K render targets.
+final class _AdaptiveVideoHost extends StatefulWidget {
+  const _AdaptiveVideoHost({
+    required this.controller,
+    required this.fitListenable,
+    required this.resizeOutput,
+  });
+
+  final mkv.VideoController controller;
+  final ValueListenable<BoxFit> fitListenable;
+  final bool resizeOutput;
+
+  @override
+  State<_AdaptiveVideoHost> createState() => _AdaptiveVideoHostState();
+}
+
+final class _AdaptiveVideoHostState extends State<_AdaptiveVideoHost> {
+  static const Duration _debounce = Duration(milliseconds: 180);
+  static const int _minPx = 160;
+  static const int _maxPx = 3840;
+  static const int _minDeltaPx = 32;
+
+  Timer? _timer;
+  int? _appliedWidth;
+  int? _appliedHeight;
+
+  @override
+  void didUpdateWidget(_AdaptiveVideoHost oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.controller, widget.controller)) {
+      _timer?.cancel();
+      _timer = null;
+      _appliedWidth = null;
+      _appliedHeight = null;
+    }
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  void _scheduleResize(Size logicalSize, double dpr) {
+    if (!widget.resizeOutput || !logicalSize.width.isFinite || !logicalSize.height.isFinite) return;
+    if (logicalSize.width < 16 || logicalSize.height < 16) return;
+    final rawW = (logicalSize.width * dpr).round().clamp(_minPx, _maxPx);
+    final rawH = (logicalSize.height * dpr).round().clamp(_minPx, _maxPx);
+    final targetW = rawW - (rawW & 1);
+    final targetH = rawH - (rawH & 1);
+    if (_appliedWidth != null &&
+        _appliedHeight != null &&
+        (targetW - _appliedWidth!).abs() < _minDeltaPx &&
+        (targetH - _appliedHeight!).abs() < _minDeltaPx) {
+      return;
+    }
+    _timer?.cancel();
+    _timer = Timer(_debounce, () {
+      if (!mounted) return;
+      _appliedWidth = targetW;
+      _appliedHeight = targetH;
+      unawaited(widget.controller.setSize(width: targetW, height: targetH).catchError((Object _) {}));
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final video = ValueListenableBuilder<BoxFit>(
+      valueListenable: widget.fitListenable,
+      builder: (context, fit, _) {
+        return mkv.Video(
+          key: ObjectKey(widget.controller),
+          controller: widget.controller,
+          fit: fit,
+          controls: noEngineVideoControls,
+          pauseUponEnteringBackgroundMode: false,
+          wakelock: false,
+        );
+      },
+    );
+    if (!widget.resizeOutput) return video;
+    final dpr = MediaQuery.maybeDevicePixelRatioOf(context) ?? 1.0;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        _scheduleResize(constraints.biggest, dpr);
+        return video;
+      },
+    );
+  }
 }

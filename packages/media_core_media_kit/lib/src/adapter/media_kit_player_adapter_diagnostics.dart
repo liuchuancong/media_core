@@ -111,7 +111,15 @@ final class _MpvDiagnosticRules {
     final normalized = prefix.trim().toLowerCase();
     final line = text.trimLeft().toLowerCase();
     if (notices.any(line.contains)) return false;
-    if (normalized == 'ffmpeg') return line.startsWith('tcp:');
+    if (normalized == 'ffmpeg') {
+      return line.startsWith('tcp:') ||
+          line.startsWith('http:') ||
+          line.startsWith('https:') ||
+          line.startsWith('hls:') ||
+          line.startsWith('tls:') ||
+          line.startsWith('mpegts:') ||
+          line.startsWith('flv:');
+    }
     return prefixes.contains(normalized);
   }
 

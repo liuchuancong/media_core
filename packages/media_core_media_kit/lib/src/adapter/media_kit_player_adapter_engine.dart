@@ -50,11 +50,17 @@ List<List<String>> mpvListOptionCommands(String key, List<Object?> entries) {
 /// A caller that names any of these keys through an [EngineOption] wins: the
 /// table skips keys the adapter has already been asked to write.
 const Map<String, String> mpvLiveOpenDefaults = <String, String>{
+  'cache': 'yes',
+  'cache-on-disk': 'no',
+  'demuxer-max-bytes': '33554432',
+  'demuxer-max-back-bytes': '4194304',
+  'demuxer-donate-buffer': 'no',
   'demuxer-lavf-probesize': '1048576',
   'demuxer-lavf-analyzeduration': '1',
-  'cache-on-disk': 'no',
   'network-timeout': '15',
   'hwdec-software-fallback': '1',
+  'stream-lavf-o':
+      'reconnect=1,reconnect_streamed=1,reconnect_on_network_error=1,reconnect_on_http_error=4xx,5xx,reconnect_delay_max=5',
 };
 
 /// Engine creation: the caller's native configurations, verbatim.
