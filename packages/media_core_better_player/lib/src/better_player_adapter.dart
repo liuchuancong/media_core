@@ -275,11 +275,12 @@ final class BetterPlayerAdapter extends PlayerAdapterBase implements PlayerVideo
           configuration ??
           const PlayerConfiguration(
             handleLifecycle: false,
+            autoDispose: false,
             controlsConfiguration: PlayerControlsConfiguration(showControls: false),
           );
 
       _controller = BetterPlayerController(
-        base.copyWith(autoPlay: base.autoPlay && !audioOutputSuppressed, fit: _videoFit),
+        base.copyWith(autoDispose: false, autoPlay: base.autoPlay && !audioOutputSuppressed, fit: _videoFit),
         betterPlayerPlaylistConfiguration: playlistConfiguration,
         betterPlayerDataSource: dataSource,
       );
