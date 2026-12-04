@@ -82,6 +82,17 @@ Future<void> _foregrounded() async {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
+  test('mute is reapplied before the next track opens', () async {
+    final rig = await _rig();
+    await rig.play();
+    await rig.player.setMute(muted: true);
+
+    await rig.player.next();
+
+    expect(rig.player.state.muted, isTrue);
+    expect(rig.player.state.playing, isTrue);
+  });
+
   group('the background switch is a real switch', () {
     test('a paused app pauses the player when background playback is off', () async {
       final rig = await _rig();

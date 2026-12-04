@@ -671,6 +671,10 @@ final class AudioPlaybackController {
 
     _armLoadTimeout(track, operation);
 
+    // A new engine starts unmuted; replay the controller's requested mute
+    // before opening so global or local silence survives track changes.
+    if (_state.muted) await handle.setMute(muted: true);
+
     await handle.open(
       source.toPlayerSource(trackId: track.id, title: track.displayName),
       // Explicit: a music player starts the song it was asked to play. The

@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:media_core/media_core.dart' show MediaJobOutcome, MediaJobReporter, MediaJobReporting, MediaJobStart;
 import 'package:media_core_audio/media_core_audio.dart';
 
 /// In-memory destination file store.
@@ -42,6 +43,32 @@ final class _MemorySink implements DownloadFileSink {
 
     files[path] = bytes.take(length).toList();
   }
+}
+
+final class _FailingDeleteSink implements DownloadFileSink {
+  _FailingDeleteSink(this.inner);
+
+  final DownloadFileSink inner;
+
+  @override
+  Future<void> append(String path, List<int> bytes) => inner.append(path, bytes);
+
+  @override
+  Future<void> delete(String path) async {
+    throw FileSystemException('locked', path);
+  }
+
+  @override
+  Future<void> ensureParentDirectory(String path) => inner.ensureParentDirectory(path);
+
+  @override
+  Future<int> length(String path) => inner.length(path);
+
+  @override
+  Future<List<int>> readTail(String path, int count) => inner.readTail(path, count);
+
+  @override
+  Future<void> truncate(String path, int length) => inner.truncate(path, length);
 }
 
 /// Serves in-memory bytes, optionally pausing between the first and second
@@ -225,10 +252,7 @@ void main() {
         format: MusicDownloadFormat.mp3,
       );
 
-      final arguments = MusicDownloader().buildArguments(
-        request,
-        inputUrl: 'file:///cache/a.parts/playlist.m3u8',
-      );
+      final arguments = MusicDownloader().buildArguments(request, inputUrl: 'file:///cache/a.parts/playlist.m3u8');
 
       expect(arguments, containsAllInOrder(<String>['-i', 'file:///cache/a.parts/playlist.m3u8']));
       expect(arguments, isNot(contains('https://cdn.example.com/a/index.m3u8')));
@@ -294,6 +318,49 @@ void main() {
       }
     });
 
+    test('a failed file delete keeps the task row', () async {
+      final sink = _MemorySink()..files['/music/song.mp3'] = bytes;
+      final queue = MusicDownloadQueue(transport: _MemoryTransport(bytes), files: _FailingDeleteSink(sink));
+
+      try {
+        final task = queue.enqueue(_request());
+
+        await expectLater(queue.remove(task.id, deleteFile: true), throwsA(isA<FileSystemException>()));
+
+        expect(queue.task(task.id), isNotNull);
+        expect(sink.files['/music/song.mp3'], bytes);
+      } finally {
+        await queue.dispose();
+      }
+    });
+
+    test('remove waits for an active direct transfer before deleting its file', () async {
+      final gate = Completer<void>();
+      final sink = _MemorySink();
+      final queue = MusicDownloadQueue(
+        transport: _MemoryTransport(bytes, gate: gate),
+        files: sink,
+      );
+
+      try {
+        final task = queue.enqueue(_request());
+        await _until(() => (queue.task(task.id)?.bytesReceived ?? 0) > 0);
+
+        final removal = queue.remove(task.id, deleteFile: true);
+        await pumpEventQueue();
+        expect(queue.task(task.id), isNotNull);
+
+        gate.complete();
+        await removal;
+
+        expect(queue.task(task.id), isNull);
+        expect(sink.files['/music/song.mp3'], isNull);
+      } finally {
+        if (!gate.isCompleted) gate.complete();
+        await queue.dispose();
+      }
+    });
+
     test('resumes a partial file after verifying its tail', () async {
       final sink = _MemorySink()..files['/music/song.mp3'] = bytes.sublist(0, 12);
       final transport = _MemoryTransport(bytes);
@@ -301,12 +368,7 @@ void main() {
 
       try {
         queue.restore(<MusicDownloadTask>[
-          MusicDownloadTask(
-            id: 'resume',
-            request: _request(),
-            status: MusicDownloadStatus.paused,
-            bytesReceived: 12,
-          ),
+          MusicDownloadTask(id: 'resume', request: _request(), status: MusicDownloadStatus.paused, bytesReceived: 12),
         ]);
 
         await queue.resume('resume');
@@ -408,7 +470,48 @@ void main() {
         await queue.dispose();
       }
     });
+
+    test('restoring persisted completed or failed tasks does not emit job notifications', () async {
+      final reporter = _RecordingJobReporter();
+      MediaJobReporting.reporter = reporter;
+      addTearDown(MediaJobReporting.reset);
+
+      final queue = MusicDownloadQueue(transport: _MemoryTransport(bytes), files: _MemorySink());
+      try {
+        queue.restore(<MusicDownloadTask>[
+          MusicDownloadTask(
+            id: 'done-1',
+            request: _request(),
+            status: MusicDownloadStatus.completed,
+            bytesReceived: 1024,
+            bytesTotal: 1024,
+          ),
+          MusicDownloadTask(
+            id: 'fail-1',
+            request: _request(outputPath: '/music/other.mp3'),
+            status: MusicDownloadStatus.failed,
+            error: 'network',
+          ),
+        ]);
+
+        expect(reporter.starts, isEmpty);
+        expect(reporter.outcomes, isEmpty);
+      } finally {
+        await queue.dispose();
+      }
+    });
   });
+}
+
+final class _RecordingJobReporter implements MediaJobReporter {
+  final List<MediaJobStart> starts = <MediaJobStart>[];
+  final List<MediaJobOutcome> outcomes = <MediaJobOutcome>[];
+
+  @override
+  void reportStart(MediaJobStart start) => starts.add(start);
+
+  @override
+  void report(MediaJobOutcome outcome) => outcomes.add(outcome);
 }
 
 MusicDownloadRequest _request({bool skipExisting = false, String outputPath = '/music/song.mp3'}) {

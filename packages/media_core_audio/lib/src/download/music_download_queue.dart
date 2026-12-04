@@ -4,8 +4,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:media_core/media_core.dart' show IdGenerator, LogCategory, LogLevel, MediaCoreLog;
-import 'package:media_core/media_core.dart'
-    show MediaJobKind, MediaJobOutcome, MediaJobReporting, MediaJobStart;
+import 'package:media_core/media_core.dart' show MediaJobKind, MediaJobOutcome, MediaJobReporting, MediaJobStart;
 import 'package:media_core_audio/src/download/hls_playlist.dart';
 import 'package:media_core_audio/src/download/music_download_request.dart';
 import 'package:media_core_audio/src/download/music_download_task.dart';
@@ -167,7 +166,11 @@ final class MusicDownloadQueue {
     }
 
     _emit(task);
-    MediaCoreLog.info(LogCategory.audio, 'music download enqueued', fields: <String, Object?>{'taskId': taskId, 'outputPath': request.outputPath});
+    MediaCoreLog.info(
+      LogCategory.audio,
+      'music download enqueued',
+      fields: <String, Object?>{'taskId': taskId, 'outputPath': request.outputPath},
+    );
     unawaited(_drain());
 
     return task;
@@ -234,9 +237,7 @@ final class MusicDownloadQueue {
 
   /// Enqueues several requests; returns the tasks in the same order.
   List<MusicDownloadTask> enqueueAll(Iterable<MusicDownloadRequest> requests, {bool dedupe = true}) {
-    return <MusicDownloadTask>[
-      for (final request in requests) enqueue(request, dedupe: dedupe),
-    ];
+    return <MusicDownloadTask>[for (final request in requests) enqueue(request, dedupe: dedupe)];
   }
 
   /// Suspends a task, keeping a direct transfer's partial file.
@@ -352,7 +353,17 @@ final class MusicDownloadQueue {
     final running = _running[taskId]?.future;
 
     if (running != null) {
-      await running.timeout(const Duration(seconds: 5), onTimeout: () {});
+      await running.timeout(const Duration(seconds: 5));
+    }
+
+    if (deleteFile) {
+      await _deleteIfExists(task.request.outputPath);
+
+      final lyricPath = task.lyricPath ?? task.request.lyricPath;
+
+      if (lyricPath != null) {
+        await _deleteIfExists(lyricPath);
+      }
     }
 
     _tasks.remove(taskId);
@@ -369,16 +380,6 @@ final class MusicDownloadQueue {
     // it unreachable, whether or not the viewer also asked to delete the file.
     if (_isHls(task.request)) {
       await _discardHlsCache(task.request);
-    }
-
-    if (deleteFile) {
-      await _deleteIfExists(task.request.outputPath);
-
-      final lyricPath = task.lyricPath ?? task.request.lyricPath;
-
-      if (lyricPath != null) {
-        await _deleteIfExists(lyricPath);
-      }
     }
 
     unawaited(_drain());
@@ -411,7 +412,9 @@ final class MusicDownloadQueue {
       final restored = task.isTerminal ? task : task.copyWith(status: MusicDownloadStatus.paused, clearError: true);
 
       _tasks[restored.id] = restored;
-      _emit(restored);
+      // Restored rows are history from a previous run, not newly finished
+      // transfers — notify UI listeners without re-posting OS notifications.
+      _emit(restored, report: false);
     }
   }
 
@@ -438,9 +441,7 @@ final class MusicDownloadQueue {
         MusicDownloadTask outcome;
 
         try {
-          outcome = task.request.isDirectTransfer
-              ? await _runDirect(task, token)
-              : await _runFfmpeg(task, token);
+          outcome = task.request.isDirectTransfer ? await _runDirect(task, token) : await _runFfmpeg(task, token);
         } on Object catch (error) {
           if (!_isActive(taskId, token)) {
             return;
@@ -488,7 +489,11 @@ final class MusicDownloadQueue {
           // The ffmpeg path reports a failure by returning, not throwing; the
           // last attempt has to publish it or the row keeps its "running"
           // snapshot forever.
-          MediaCoreLog.warning(LogCategory.audio, 'music download failed', fields: <String, Object?>{'taskId': task.id, 'attempt': outcome.attempt});
+          MediaCoreLog.warning(
+            LogCategory.audio,
+            'music download failed',
+            fields: <String, Object?>{'taskId': task.id, 'attempt': outcome.attempt},
+          );
           _emit(outcome);
 
           return;
@@ -1052,11 +1057,7 @@ final class MusicDownloadQueue {
         await directory.delete(recursive: true);
       }
     } on Object catch (error) {
-      MediaCoreLog.warning(
-        LogCategory.error,
-        'music download cache cleanup failed: ${directory.path}',
-        error: error,
-      );
+      MediaCoreLog.warning(LogCategory.error, 'music download cache cleanup failed: ${directory.path}', error: error);
     }
   }
 
@@ -1119,11 +1120,7 @@ final class MusicDownloadQueue {
           encoding: request.lyricEncoding,
         );
       } on Object catch (error) {
-        MediaCoreLog.warning(
-          LogCategory.error,
-          'music lyric sidecar failed: ${request.lyricPath}',
-          error: error,
-        );
+        MediaCoreLog.warning(LogCategory.error, 'music lyric sidecar failed: ${request.lyricPath}', error: error);
         updated = updated.copyWith(error: 'Lyric sidecar: $error');
       }
     }
@@ -1134,11 +1131,7 @@ final class MusicDownloadQueue {
       try {
         await _downloader.rewriteTags(request, lyric: downloadLyric);
       } on Object catch (error) {
-        MediaCoreLog.warning(
-          LogCategory.error,
-          'music tag rewrite failed: ${request.outputPath}',
-          error: error,
-        );
+        MediaCoreLog.warning(LogCategory.error, 'music tag rewrite failed: ${request.outputPath}', error: error);
         updated = updated.copyWith(error: 'Tags: $error');
       }
     }
@@ -1257,7 +1250,7 @@ final class MusicDownloadQueue {
   /// not re-announce the same download.
   final Set<String> _startsAnnounced = <String>{};
 
-  void _emit(MusicDownloadTask task) {
+  void _emit(MusicDownloadTask task, {bool report = true}) {
     if (_disposed) {
       return;
     }
@@ -1268,7 +1261,9 @@ final class MusicDownloadQueue {
       _updates.add(task);
     }
 
-    _reportJob(task);
+    if (report) {
+      _reportJob(task);
+    }
   }
 
   /// Tells the notification layer how this download is going, if anybody
@@ -1280,7 +1275,10 @@ final class MusicDownloadQueue {
     final reporter = MediaJobReporting.reporter;
     if (reporter == null) return;
 
-    final label = [task.request.artist, task.request.title].whereType<String>().where((part) => part.isNotEmpty).join(' - ');
+    final label = [
+      task.request.artist,
+      task.request.title,
+    ].whereType<String>().where((part) => part.isNotEmpty).join(' - ');
     try {
       if (task.status.isRunning && _startsAnnounced.add(task.id)) {
         reporter.reportStart(MediaJobStart(kind: MediaJobKind.download, label: label));
@@ -1293,7 +1291,9 @@ final class MusicDownloadQueue {
             label: label,
             success: true,
             bytesWritten: task.bytesReceived,
-            elapsed: task.finishedAt != null && task.startedAt != null ? task.finishedAt!.difference(task.startedAt!) : null,
+            elapsed: task.finishedAt != null && task.startedAt != null
+                ? task.finishedAt!.difference(task.startedAt!)
+                : null,
             path: task.outputPath,
           ),
         );
@@ -1304,7 +1304,9 @@ final class MusicDownloadQueue {
             label: label,
             success: false,
             bytesWritten: task.bytesReceived,
-            elapsed: task.finishedAt != null && task.startedAt != null ? task.finishedAt!.difference(task.startedAt!) : null,
+            elapsed: task.finishedAt != null && task.startedAt != null
+                ? task.finishedAt!.difference(task.startedAt!)
+                : null,
             error: task.error,
           ),
         );
@@ -1315,13 +1317,13 @@ final class MusicDownloadQueue {
     }
   }
 
-  static Future<void> _deleteIfExists(String path) async {
+  Future<void> _deleteIfExists(String path) async {
     try {
-      await File(path).delete();
-    } on Object catch (error) {
-      // Nothing to delete is the common case; a failure here is not worth
-      // failing the UI action that asked for it.
-      MediaCoreLog.log(LogLevel.debug, LogCategory.error, 'scratch file delete failed', error: error, fields: {'path': path});
+      await _files.delete(path);
+    } on FileSystemException catch (error) {
+      final code = error.osError?.errorCode;
+      if (code == 2 || code == 3) return;
+      rethrow;
     }
   }
 

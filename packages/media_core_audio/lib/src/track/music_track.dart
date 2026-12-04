@@ -1,5 +1,5 @@
 import 'package:flutter/foundation.dart' show immutable;
-import 'package:media_core_audio/media_core_audio.dart' show MusicSource, TrackSource;
+import 'package:media_core_audio/media_core_audio.dart' show MusicCatalog, MusicSource, TrackSource;
 import 'package:media_core_audio/src/track/music_quality.dart';
 
 /// One playable piece of music, independent of where it came from.
@@ -133,7 +133,7 @@ final class MusicTrack {
 /// One page of a paged music query.
 final class MusicSourcePage<T> {
   /// Creates a page.
-  const MusicSourcePage({required this.items, this.page = 1, this.hasMore = false, this.total});
+  const MusicSourcePage({required this.items, this.page = 1, this.hasMore = false, this.total, this.catalog});
 
   /// An empty page.
   const MusicSourcePage.empty() : this(items: const <Never>[]);
@@ -149,4 +149,10 @@ final class MusicSourcePage<T> {
 
   /// Total result count, when the platform reports one.
   final int? total;
+
+  /// The catalog as this page's source now knows it. A listing response that
+  /// also describes its own catalog — a board's cover, a playlist's blurb —
+  /// hands back the enriched descriptor here; the listed one stands when
+  /// this is null.
+  final MusicCatalog? catalog;
 }
