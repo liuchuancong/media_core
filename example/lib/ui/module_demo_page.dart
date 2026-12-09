@@ -2,8 +2,8 @@ import 'dart:async';
 
 import 'package:example/demos/module_demo.dart';
 import 'package:example/language.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Detail page for one module demo:
 /// bilingual purpose -> runnable output -> source snippet.

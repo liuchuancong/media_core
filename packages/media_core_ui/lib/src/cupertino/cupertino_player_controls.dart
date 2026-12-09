@@ -1,4 +1,4 @@
-import 'package:flutter/cupertino.dart';
+import 'package:cupertino_ui/cupertino_ui.dart';
 
 import 'package:media_core_ui/src/common/player_control_buttons.dart';
 import 'package:media_core_ui/src/common/player_controls_controller.dart';

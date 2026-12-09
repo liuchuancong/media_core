@@ -1,8 +1,8 @@
 import 'dart:async';
 import 'dart:typed_data';
 
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:media_core/src/identity/player_id.dart';
 import 'package:media_core/src/models/screenshot/library.dart';
 import 'package:media_core/src/screenshot/player_screenshot.dart';

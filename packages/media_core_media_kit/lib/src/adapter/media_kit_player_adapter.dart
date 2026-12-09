@@ -3,7 +3,7 @@ import 'dart:convert' show jsonDecode;
 import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart' show TargetPlatform, ValueListenable, defaultTargetPlatform, kIsWeb;
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:media_core/media_core.dart';
 import 'package:media_core_media_kit/media_core_media_kit.dart';
 import 'package:media_core_media_kit/src/adapter/position_throttle.dart';

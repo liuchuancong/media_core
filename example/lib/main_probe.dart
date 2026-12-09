@@ -7,7 +7,7 @@ import 'dart:io';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:media_core_media_kit/media_core_media_kit.dart' as mk;
 
 /// Stage B1 + B2 verification, self-driving: synthesizes a sine WAV, opens

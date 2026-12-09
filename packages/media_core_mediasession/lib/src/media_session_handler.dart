@@ -184,7 +184,6 @@ final class MediaSessionHandler {
   /// Optional builder for the surface controls.
   ///
   /// Receives the current playing state and returns the controls to display.
-  // ignore: avoid_positional_boolean_parameters
   final List<MediaControl> Function(bool playing)? controlsBuilder;
 
   /// Builds compact action indices advertised to the platform.

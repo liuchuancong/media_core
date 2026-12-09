@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:example/ui/demo_log.dart';
 import 'package:example/ui/demo_page_scaffold.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:media_core/media_core.dart';
 import 'package:media_core_live/media_core_live.dart';
 import 'package:media_core_media_kit/media_core_media_kit.dart';

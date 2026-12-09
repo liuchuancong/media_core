@@ -1,7 +1,7 @@
 import 'package:example/demos/registry.dart';
 import 'package:example/language.dart';
 import 'package:example/ui/module_catalog_page.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:media_core/media_core.dart';
 import 'package:media_core_logging/media_core_logging.dart';
 import 'package:media_core_media_kit/media_core_media_kit.dart';

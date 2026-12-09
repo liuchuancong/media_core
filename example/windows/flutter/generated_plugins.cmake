@@ -7,8 +7,8 @@ list(APPEND FLUTTER_PLUGIN_LIST
   flutter_media_session
   media_core_audio
   media_core_native
-  media_kit_video
   mpv_audio_kit
+  media_kit_video
 )
 
 list(APPEND FLUTTER_FFI_PLUGIN_LIST

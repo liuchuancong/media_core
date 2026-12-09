@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:typed_data';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 // The package barrel carries the engine too (`flv_lzc` is re-exported from it),
 // so this file does not import the engine directly.
 import 'package:media_core/media_core.dart';

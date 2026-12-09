@@ -47,7 +47,9 @@ final class DesktopLyricController {
     this.minimumUpdateInterval = const Duration(milliseconds: 200),
     this.showTranslation = true,
     this.showRomanization = true,
+    this.showTraditional = false,
     this.swapSecondary = false,
+    this.onHostAction,
   }) : _transport = transport ?? MethodChannelDesktopLyricTransport(),
        _permissions = permissions ?? AudioPermissionService(),
        _style = style,
@@ -70,8 +72,22 @@ final class DesktopLyricController {
   /// Whether romanizations are displayed when the lyric has them.
   final bool showRomanization;
 
+  /// Whether the displayed text is traditionalized. The host transforms the
+  /// text itself before the document reaches this controller; this flag only
+  /// feeds the overlay menu's checkmark — and it is mutable so a runtime
+  /// 繁体 toggle flips the mark without rebuilding the controller (follow it
+  /// with a forced [setStyle] push so the window sees the change).
+  bool showTraditional;
+
   /// Whether romanization is shown above translation.
   final bool swapSecondary;
+
+  /// Handles overlay menu actions that belong to the host — font size steps,
+  /// bubble skins, lyric-timeline offsets, secondary-track toggles, "open
+  /// settings". The controller has no opinion on any of those: they change
+  /// host-owned settings, the host persists them and calls back with new
+  /// [style] / [display]. Null simply makes those menu items inert.
+  final FutureOr<void> Function(DesktopLyricAction action)? onHostAction;
 
   final LogModule _log = MediaCoreLog.of(LogCategory.audio);
 
@@ -419,6 +435,29 @@ final class DesktopLyricController {
         unawaited(_runAction(setLocked(locked: true)));
       case DesktopLyricAction.unlock:
         unawaited(_runAction(setLocked(locked: false)));
+      // Everything below comes from the overlay's context menu and concerns
+      // host-owned settings; forward verbatim.
+      case DesktopLyricAction.fontSmaller:
+      case DesktopLyricAction.fontLarger:
+      case DesktopLyricAction.bubbleOff:
+      case DesktopLyricAction.bubbleSkinSpace:
+      case DesktopLyricAction.bubbleSkinOcean:
+      case DesktopLyricAction.bubbleSkinSnow:
+      case DesktopLyricAction.bubbleSkinRomance:
+      case DesktopLyricAction.bubbleSkinForest:
+      case DesktopLyricAction.seekLyricBack:
+      case DesktopLyricAction.seekLyricForward:
+      case DesktopLyricAction.resetLyricOffset:
+      case DesktopLyricAction.toggleTranslation:
+      case DesktopLyricAction.toggleRomanization:
+      case DesktopLyricAction.toggleTraditional:
+      case DesktopLyricAction.toggleSingleLine:
+      case DesktopLyricAction.openSettings:
+        final handler = onHostAction;
+
+        if (handler != null) {
+          unawaited(_runAction(Future<void>.sync(() => handler(action))));
+        }
     }
   }
 
@@ -506,7 +545,9 @@ final class DesktopLyricController {
         showRomanization: _display.showRomanization,
         swap: _display.swapTranslationAndRomanization,
       ),
-      nextLine: next == null ? null : _displayText(next.text),
+      // Single-line mode hides the upcoming line entirely; the window also
+      // shrinks its bounds when it sees the flag.
+      nextLine: _display.singleLine ? null : (next == null ? null : _displayText(next.text)),
       progress: progress,
       words: wordSpans,
       wordIndex: reading.wordIndex,
@@ -521,6 +562,10 @@ final class DesktopLyricController {
       visible: _visible,
       style: _style,
       hasLyrics: !_document.isEmpty,
+      showTranslation: _display.showTranslation,
+      showRomanization: _display.showRomanization,
+      showTraditional: showTraditional,
+      singleLine: _display.singleLine,
     );
 
     _lastPushed = state;

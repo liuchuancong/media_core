@@ -31,6 +31,51 @@ std::uint32_t ScaledAlpha(std::uint32_t argb, double scale) {
          (argb & 0x00FFFFFFu);
 }
 
+/// [argb] with its hue rotated by [degrees] — the neon preset's slow colour
+/// travel. Alpha and lightness survive; only the hue walks.
+std::uint32_t HueRotated(std::uint32_t argb, double degrees) {
+  const double r = ((argb >> 16) & 0xFF) / 255.0;
+  const double g = ((argb >> 8) & 0xFF) / 255.0;
+  const double b = (argb & 0xFF) / 255.0;
+
+  const double max_c = std::max({r, g, b});
+  const double min_c = std::min({r, g, b});
+  const double delta = max_c - min_c;
+
+  if (delta <= 0.0) {
+    return argb;  // a grey has no hue to walk
+  }
+
+  double hue;
+  if (max_c == r) {
+    hue = std::fmod((g - b) / delta, 6.0);
+  } else if (max_c == g) {
+    hue = (b - r) / delta + 2.0;
+  } else {
+    hue = (r - g) / delta + 4.0;
+  }
+  hue *= 60.0;
+  hue = std::fmod(hue + degrees + 360.0, 360.0);
+
+  const double lightness = (max_c + min_c) / 2.0;
+  // The grey exit above left delta positive, so the denominator never
+  // collapses: a colour with a hue has a room between the quarter and the
+  // midpoint. The saturation survives the walk — only the hue moves.
+  const double saturation = delta / (1.0 - std::abs(2.0 * lightness - 1.0));
+  const double a = saturation * std::min(lightness, 1.0 - lightness);
+
+  const auto channel = [hue, a, lightness](double offset) {
+    const double k = std::fmod((hue + offset) / 30.0, 12.0);
+    const double value =
+        lightness - a * std::max(-1.0, std::min({k - 3.0, 9.0 - k, 1.0}));
+    return static_cast<std::uint32_t>(
+        std::clamp(value * 255.0 + 0.5, 0.0, 255.0));
+  };
+
+  return (argb & 0xFF000000u) | (channel(0.0) << 16) |
+         (channel(8.0) << 8) | channel(4.0);
+}
+
 /// The family to draw with: the requested one when installed, else
 /// CJK-capable defaults — a lyric that lands on a Latin-only face turns
 /// every CJK glyph into a hollow box.
@@ -228,6 +273,43 @@ void DrawGlyph(Gdiplus::Graphics& graphics, const std::string& action,
     return;
   }
 
+  if (action == "fontSmaller" || action == "fontLarger") {
+    // A letter 'A' at two sizes: the typography vocabulary the reference
+    // menus use. The large one stays inside the hit pill; the small one
+    // centres on the baseline pair.
+    const float glyph_size = action == "fontLarger" ? r * 1.9f : r * 1.3f;
+    const Gdiplus::FontFamily preferred(L"Segoe UI");
+    const Gdiplus::FontFamily fallback(L"Arial");
+    const Gdiplus::FontFamily* family =
+        preferred.IsAvailable() ? &preferred : &fallback;
+
+    Gdiplus::StringFormat format;
+    format.SetAlignment(Gdiplus::StringAlignmentCenter);
+    format.SetLineAlignment(Gdiplus::StringAlignmentCenter);
+    format.SetFormatFlags(Gdiplus::StringFormatFlagsNoWrap |
+                          Gdiplus::StringFormatFlagsNoClip);
+
+    Gdiplus::GraphicsPath letter;
+    letter.AddString(L"A", 1, family, Gdiplus::FontStyleRegular, glyph_size,
+                     box, &format);
+    graphics.FillPath(&brush, &letter);
+
+    return;
+  }
+
+  if (action == "menu") {
+    // The kebab: three dots reading as "more".
+    const float dot = r * 0.30f;
+    const float spacing = r * 0.66f;
+
+    for (int i = -1; i <= 1; ++i) {
+      graphics.FillEllipse(&brush, cx - dot * 0.5f, cy + i * spacing - dot * 0.5f,
+                           dot, dot);
+    }
+
+    return;
+  }
+
   // "lock": proportional padlock — rounded body + centred U-shackle, all
   // well within [-r, +r].
   const float body_w = r * 1.24f;
@@ -392,7 +474,9 @@ void DesktopLyricWindow::Update(const LyricWindowState& state) {
     std::lock_guard<std::mutex> lock(mutex_);
     metrics_changed = state_.font_size != state.font_size ||
                       state_.line_gap != state.line_gap ||
-                      state_.vertical != state.vertical;
+                      state_.vertical != state.vertical ||
+                      state_.single_line != state.single_line ||
+                      state_.bubble_skin_path != state.bubble_skin_path;
     state_.text = state.text;
     state_.translation = state.translation;
     state_.next_line = state.next_line;
@@ -416,6 +500,10 @@ void DesktopLyricWindow::Update(const LyricWindowState& state) {
     state_.duration_ms = state.duration_ms;
     state_.playing = state.playing;
     state_.has_lyrics = state.has_lyrics;
+    state_.show_translation = state.show_translation;
+    state_.show_romanization = state.show_romanization;
+    state_.show_traditional = state.show_traditional;
+    state_.single_line = state.single_line;
     state_.font_family = state.font_family;
     state_.font_size = state.font_size;
     state_.text_color = state.text_color;
@@ -428,6 +516,9 @@ void DesktopLyricWindow::Update(const LyricWindowState& state) {
     state_.bold_line = state.bold_line;
     state_.bold_extended = state.bold_extended;
     state_.vertical = state.vertical;
+    state_.bubble_skin_path = state.bubble_skin_path;
+    state_.bubble_opacity = state.bubble_opacity;
+    state_.effect_id = state.effect_id;
 
     // `locked` and `visible` are owned by this class: locking has to run the
     // hint timer here, and visibility belongs to Show()/Hide().
@@ -505,8 +596,16 @@ void DesktopLyricWindow::UpdateAutoBounds(const LyricWindowState& state) {
                            work_w - 64);
     // Fit the hover control pill (54dp), main lyric line, line gap, secondary
     // line, and the compact hover progress strip (34dp) without clipping.
-    const double needed_dp = 54.0 + state.font_size * 1.35 + state.line_gap +
-                             state.font_size * 0.56 + 40.0;
+    // Single-line mode drops the upcoming line's reserve; a bubble adds its
+    // own breathing room above and below the text block.
+    double needed_dp = 54.0 + state.font_size * 1.35 + state.line_gap +
+                       state.font_size * 0.56 + 40.0;
+    if (state.single_line) {
+      needed_dp -= state.font_size * 0.56 + 16.0;
+    }
+    if (!state.bubble_skin_path.empty()) {
+      needed_dp += 26.0;
+    }
     desired_h = std::clamp(static_cast<int>(needed_dp * dpi_scale_),
                            static_cast<int>(184.0f * dpi_scale_),
                            std::max(static_cast<int>(220.0f * dpi_scale_),
@@ -1091,8 +1190,31 @@ LRESULT DesktopLyricWindow::WindowProc(HWND hwnd, UINT message,
         pressed_action_.clear();
         Paint();
 
+        if (action == "menu") {
+          // The strip's menu button pops the same menu the right click does,
+          // anchored just under the button.
+          for (const auto& entry : control_hit_areas_) {
+            if (entry.first == "menu") {
+              const Gdiplus::RectF& box = entry.second;
+              POINT origin{static_cast<int>(box.X), static_cast<int>(box.Y + box.Height + 4.0f)};
+              ::ClientToScreen(hwnd, &origin);
+              ShowContextMenu(origin.x, origin.y);
+
+              return 0;
+            }
+          }
+        }
+
         SetPendingAction(action);
       }
+
+      return 0;
+    }
+
+    case WM_CONTEXTMENU: {
+      // lparam carries screen coordinates; -1/-1 means keyboard-invoked
+      // (Shift+F10 / menu key) — anchor near the overlay's mid-left then.
+      ShowContextMenu(GET_X_LPARAM(lparam), GET_Y_LPARAM(lparam));
 
       return 0;
     }
@@ -1185,6 +1307,326 @@ void DesktopLyricWindow::SetPendingAction(const std::string& action) {
 
   if (on_action_) {
     on_action_(resolved);
+  }
+}
+
+// Menu item ids — never shown, only mapped back to action names.
+enum ContextMenuItem {
+  kMenuFontSmaller = 1,
+  kMenuFontLarger,
+  kMenuBubbleOff,
+  kMenuBubbleSpace,
+  kMenuBubbleOcean,
+  kMenuBubbleSnow,
+  kMenuBubbleRomance,
+  kMenuBubbleForest,
+  kMenuSeekBack,
+  kMenuSeekForward,
+  kMenuResetOffset,
+  kMenuPrevious,
+  kMenuToggle,
+  kMenuNext,
+  kMenuToggleTranslation,
+  kMenuToggleRomanization,
+  kMenuToggleTraditional,
+  kMenuToggleSingleLine,
+  kMenuOpenSettings,
+};
+
+void DesktopLyricWindow::ShowContextMenu(int screen_x, int screen_y) {
+  const HWND hwnd = hwnd_.load();
+
+  if (!hwnd || Snapshot().locked) {
+    return;
+  }
+
+  // Snapshot once: the flags and the play/pause wording must read coherently.
+  const LyricWindowState state = Snapshot();
+
+  const HMENU menu = ::CreatePopupMenu();
+
+  if (!menu) {
+    return;
+  }
+
+  // Labels hardcoded in Chinese, matching the grip's 点击解锁 toast: the
+  // overlay window lives outside the Flutter tree and has no access to the
+  // app's localization.
+  ::AppendMenuW(menu, MF_STRING, kMenuFontSmaller, L"\u5b57\u4f53\u5927\u5c0f \u2212");
+  ::AppendMenuW(menu, MF_STRING, kMenuFontLarger, L"\u5b57\u4f53\u5927\u5c0f +");
+  ::AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
+
+  const HMENU bubble_menu = ::CreatePopupMenu();
+  ::AppendMenuW(bubble_menu, MF_STRING | (state.bubble_skin_path.empty() ? MF_CHECKED : 0u),
+                kMenuBubbleOff, L"\u5173\u95ed\u6b4c\u8bcd\u6c14\u6ce1");
+  ::AppendMenuW(bubble_menu, MF_SEPARATOR, 0, nullptr);
+  ::AppendMenuW(bubble_menu, MF_STRING, kMenuBubbleSpace, L"\u795e\u79d8\u592a\u7a7a");
+  ::AppendMenuW(bubble_menu, MF_STRING, kMenuBubbleOcean, L"\u84dd\u8272\u6d77\u6d0b");
+  ::AppendMenuW(bubble_menu, MF_STRING, kMenuBubbleSnow, L"\u51ac\u96ea\u7eb7\u98de");
+  ::AppendMenuW(bubble_menu, MF_STRING, kMenuBubbleRomance, L"\u6d6a\u6f2b\u7231\u60c5");
+  ::AppendMenuW(bubble_menu, MF_STRING, kMenuBubbleForest, L"\u68ee\u6797\u6e05\u6668");
+  ::AppendMenuW(menu, MF_STRING | MF_POPUP, reinterpret_cast<UINT_PTR>(bubble_menu),
+                L"\u6c14\u6ce1\u76ae\u80a4");
+
+  const HMENU lyric_menu = ::CreatePopupMenu();
+  ::AppendMenuW(lyric_menu, MF_STRING, kMenuSeekBack, L"\u6b4c\u8bcd\u540e\u9000 0.5\u79d2");
+  ::AppendMenuW(lyric_menu, MF_STRING, kMenuSeekForward, L"\u6b4c\u8bcd\u524d\u8fdb 0.5\u79d2");
+  ::AppendMenuW(lyric_menu, MF_STRING, kMenuResetOffset, L"\u6b4c\u8bcd\u504f\u79fb\u5f52\u96f6");
+  ::AppendMenuW(lyric_menu, MF_SEPARATOR, 0, nullptr);
+  ::AppendMenuW(lyric_menu, MF_STRING, kMenuPrevious, L"\u4e0a\u4e00\u9996");
+  ::AppendMenuW(lyric_menu, MF_STRING, kMenuToggle,
+                state.playing ? L"\u6682\u505c" : L"\u64ad\u653e");
+  ::AppendMenuW(lyric_menu, MF_STRING, kMenuNext, L"\u4e0b\u4e00\u9996");
+  ::AppendMenuW(menu, MF_STRING | MF_POPUP, reinterpret_cast<UINT_PTR>(lyric_menu),
+                L"\u6b4c\u8bcd\u64cd\u4f5c");
+
+  ::AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
+  ::AppendMenuW(menu, MF_STRING | (state.show_translation ? MF_CHECKED : 0u),
+                kMenuToggleTranslation, L"\u7ffb\u8bd1\u6b4c\u8bcd");
+  ::AppendMenuW(menu, MF_STRING | (state.show_romanization ? MF_CHECKED : 0u),
+                kMenuToggleRomanization, L"\u97f3\u8bd1\u6b4c\u8bcd");
+  ::AppendMenuW(menu, MF_STRING | (state.show_traditional ? MF_CHECKED : 0u),
+                kMenuToggleTraditional, L"\u663e\u793a\u7e41\u4f53\u6b4c\u8bcd");
+  // The product has no furigana annotator yet; the reference menus show it
+  // greyed, and so does ours — the slot says the feature was considered.
+  ::AppendMenuW(menu, MF_STRING | MF_GRAYED, 0, L"\u65e5\u8bed\u5047\u540d\u673a\u5668\u6807\u6ce8");
+  ::AppendMenuW(menu, MF_STRING | (state.single_line ? MF_CHECKED : 0u),
+                kMenuToggleSingleLine, L"\u5207\u6362\u5355\u884c");
+  ::AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
+  ::AppendMenuW(menu, MF_STRING, kMenuOpenSettings, L"\u66f4\u591a\u8bbe\u7f6e");
+
+  POINT pt{screen_x, screen_y};
+
+  if (pt.x < 0 && pt.y < 0) {
+    RECT window{};
+    ::GetWindowRect(hwnd, &window);
+    pt.x = window.left + 40;
+    pt.y = (window.top + window.bottom) / 2;
+  }
+
+  // TrackPopupMenu needs a foreground window or it will not dismiss on an
+  // outside click; the overlay never activates itself, so borrow it just for
+  // the menu's lifetime.
+  ::SetForegroundWindow(hwnd);
+
+  const int chosen =
+      ::TrackPopupMenu(menu, TPM_RETURNCMD | TPM_NONOTIFY | TPM_RIGHTBUTTON,
+                       pt.x, pt.y, 0, hwnd, nullptr);
+  ::PostMessage(hwnd, WM_NULL, 0, 0);
+  ::DestroyMenu(menu);
+
+  const char* action = nullptr;
+
+  switch (chosen) {
+    case kMenuFontSmaller:
+      action = "fontSmaller";
+      break;
+    case kMenuFontLarger:
+      action = "fontLarger";
+      break;
+    case kMenuBubbleOff:
+      action = "bubbleOff";
+      break;
+    case kMenuBubbleSpace:
+      action = "bubbleSkinSpace";
+      break;
+    case kMenuBubbleOcean:
+      action = "bubbleSkinOcean";
+      break;
+    case kMenuBubbleSnow:
+      action = "bubbleSkinSnow";
+      break;
+    case kMenuBubbleRomance:
+      action = "bubbleSkinRomance";
+      break;
+    case kMenuBubbleForest:
+      action = "bubbleSkinForest";
+      break;
+    case kMenuSeekBack:
+      action = "seekLyricBack";
+      break;
+    case kMenuSeekForward:
+      action = "seekLyricForward";
+      break;
+    case kMenuResetOffset:
+      action = "resetLyricOffset";
+      break;
+    case kMenuPrevious:
+      action = "previous";
+      break;
+    case kMenuToggle:
+      action = "toggle";
+      break;
+    case kMenuNext:
+      action = "next";
+      break;
+    case kMenuToggleTranslation:
+      action = "toggleTranslation";
+      break;
+    case kMenuToggleRomanization:
+      action = "toggleRomanization";
+      break;
+    case kMenuToggleTraditional:
+      action = "toggleTraditional";
+      break;
+    case kMenuToggleSingleLine:
+      action = "toggleSingleLine";
+      break;
+    case kMenuOpenSettings:
+      action = "openSettings";
+      break;
+    default:
+      break;
+  }
+
+  if (action) {
+    SetPendingAction(action);
+  }
+}
+
+Gdiplus::Bitmap* DesktopLyricWindow::BubbleSkin(const std::wstring& path) {
+  if (path.empty()) {
+    bubble_skin_.reset();
+    bubble_skin_loaded_.clear();
+
+    return nullptr;
+  }
+
+  if (path == bubble_skin_loaded_ && bubble_skin_) {
+    return bubble_skin_.get();
+  }
+
+  bubble_skin_.reset(Gdiplus::Bitmap::FromFile(path.c_str(), FALSE));
+  bubble_skin_loaded_ = path;
+
+  if (bubble_skin_ && bubble_skin_->GetLastStatus() != Gdiplus::Ok) {
+    // A missing or corrupt file leaves the text bare rather than drawing
+    // garbage; the next path swap retries.
+    bubble_skin_.reset();
+    bubble_skin_loaded_.clear();
+  }
+
+  return bubble_skin_.get();
+}
+
+void DesktopLyricWindow::DrawBubble(Gdiplus::Graphics& graphics,
+                                    const LyricWindowState& state, float width,
+                                    float height, float chrome) {
+  Gdiplus::Bitmap* skin = BubbleSkin(state.bubble_skin_path);
+
+  if (!skin) {
+    return;
+  }
+
+  // The bubble hugs the text block: under the control strip's headroom, down
+  // to just above the hover progress strip (or a thin margin at rest).
+  const float top = (lock_hint_active_ ? 50.0f : (12.0f + 44.0f * chrome)) * dpi_scale_;
+  const float bottom_reserve = (chrome > 0.004f ? 42.0f : 16.0f) * dpi_scale_;
+  const float bubble_x = 10.0f * dpi_scale_;
+  const float bubble_y = top - 10.0f * dpi_scale_;
+  const float bubble_w = std::max(40.0f, width - bubble_x * 2.0f);
+  const float bubble_h =
+      std::max(40.0f, height - bubble_y - bottom_reserve);
+  const float radius = 20.0f * dpi_scale_;
+
+  // Clip to the capsule so a stretched edge never pokes outside the rounded
+  // silhouette, and keep a state snapshot: the clip must not outlive this
+  // call even when the caller keeps painting (the grip, the toast).
+  const Gdiplus::GraphicsState saved = graphics.Save();
+  {
+    Gdiplus::GraphicsPath capsule;
+    BuildRoundedBarPath(capsule, bubble_x, bubble_y, bubble_w, bubble_h, radius);
+    graphics.SetClip(&capsule, Gdiplus::CombineModeReplace);
+
+    const double fade =
+        std::clamp(state.opacity * std::clamp(state.bubble_opacity, 0.0, 1.0),
+                   0.0, 1.0);
+
+    // The skin fades with the text: an alpha-only colour matrix rides the
+    // nine-slice draws, so the bubble never outshines a dimmed lyric.
+    Gdiplus::ColorMatrix skin_fade = {{
+        1.0f, 0.0f, 0.0f, 0.0f, 0.0f,
+        0.0f, 1.0f, 0.0f, 0.0f, 0.0f,
+        0.0f, 0.0f, 1.0f, 0.0f, 0.0f,
+        0.0f, 0.0f, 0.0f, static_cast<Gdiplus::REAL>(fade), 0.0f,
+        0.0f, 0.0f, 0.0f, 0.0f, 1.0f,
+    }};
+    Gdiplus::ImageAttributes skin_attributes;
+    skin_attributes.SetColorMatrix(&skin_fade);
+
+    // Nine-slice: 30% of the shorter side caps the fixed borders, so the
+    // decorative corners stay proportional from the smallest to the widest
+    // window.
+    using Gdiplus::REAL;
+    const REAL src_w = static_cast<REAL>(skin->GetWidth());
+    const REAL src_h = static_cast<REAL>(skin->GetHeight());
+    const REAL border = std::min(src_w, src_h) * 0.30f;
+    const REAL mid_w = std::max(0.0f, src_w - border * 2.0f);
+    const REAL mid_h = std::max(0.0f, src_h - border * 2.0f);
+    const REAL dst_border = border * (bubble_w / std::max(1.0f, static_cast<float>(src_w)));
+    const REAL dst_border_y =
+        border * (bubble_h / std::max(1.0f, static_cast<float>(src_h)));
+    const REAL inset_x = std::min(dst_border, bubble_w * 0.35f);
+    const REAL inset_y = std::min(dst_border_y, bubble_h * 0.35f);
+    const REAL center_w = std::max(1.0f, bubble_w - inset_x * 2.0f);
+    const REAL center_h = std::max(1.0f, bubble_h - inset_y * 2.0f);
+
+    const REAL sx[3] = {0.0f, border, border + mid_w};
+    const REAL sy[3] = {0.0f, border, border + mid_h};
+    const REAL sw[3] = {border, mid_w, border};
+    const REAL sh[3] = {border, mid_h, border};
+    const REAL dx[3] = {bubble_x, bubble_x + inset_x, bubble_x + inset_x + center_w};
+    const REAL dy[3] = {bubble_y, bubble_y + inset_y, bubble_y + inset_y + center_h};
+    const REAL dw[3] = {inset_x, center_w, inset_x};
+    const REAL dh[3] = {inset_y, center_h, inset_y};
+
+    for (int row = 0; row < 3; ++row) {
+      for (int col = 0; col < 3; ++col) {
+        if (sw[col] <= 0.0f || sh[row] <= 0.0f) {
+          continue;
+        }
+
+        Gdiplus::RectF source(sx[col], sy[row], sw[col], sh[row]);
+        Gdiplus::RectF destination(dx[col], dy[row], dw[col], dh[row]);
+        // The float overload spells the source box as four REALs — there is
+        // no (dest RectF, src RectF, unit) spelling in the SDK's headers.
+        graphics.DrawImage(skin, destination, source.X, source.Y,
+                           source.Width, source.Height, Gdiplus::UnitPixel,
+                           &skin_attributes);
+      }
+    }
+  }
+  graphics.Restore(saved);
+}
+
+std::wstring DesktopLyricWindow::ResolveEffect(const LyricWindowState& state) {
+  if (state.effect_id.empty() || state.effect_id == L"classic") {
+    return L"classic";
+  }
+
+  if (state.effect_id != L"auto") {
+    return state.effect_id;
+  }
+
+  // 智能推荐: a stable per-track flourish — the title hash picks among the
+  // ambient presets, so the same song keeps its look across line changes.
+  const std::wstring& seed = state.title.empty() ? state.text : state.title;
+  std::uint32_t hash = 2166136261u;
+
+  for (const wchar_t ch : seed) {
+    hash ^= static_cast<std::uint32_t>(ch);
+    hash *= 16777619u;
+  }
+
+  switch (hash % 4) {
+    case 0:
+      return L"shimmer";
+    case 1:
+      return L"breathe";
+    case 2:
+      return L"starlight";
+    default:
+      return L"wave";
   }
 }
 
@@ -1284,6 +1726,12 @@ void DesktopLyricWindow::Paint() {
       graphics.DrawPath(&frame_edge, &frame);
     }
 
+    // The bubble skin sits under the words but over the hover frame.
+    if (!state.bubble_skin_path.empty()) {
+      DrawBubble(graphics, state, static_cast<float>(width),
+                 static_cast<float>(height), eased);
+    }
+
     LayoutControls();
 
     const float base = static_cast<float>(state.font_size) * dpi_scale_;
@@ -1338,7 +1786,8 @@ void DesktopLyricWindow::Paint() {
         right -= taken + line_gap;
       }
 
-      if (state.has_lyrics && !state.next_line.empty() && width > 140) {
+      if (state.has_lyrics && !state.single_line && !state.next_line.empty() &&
+          width > 140) {
         DrawVerticalLine(graphics, state.next_line, right, top, column_area,
                          base * 0.36f, false, next_line_color, state);
       }
@@ -1360,6 +1809,9 @@ void DesktopLyricWindow::Paint() {
       const Gdiplus::RectF main_bounds(
           0.0f, top, static_cast<Gdiplus::REAL>(width), text_height);
       const double main_karaoke = state.has_lyrics ? state.progress : -1.0;
+      // Effects dress the main line only; the vertical layout keeps its plain
+      // columns (a flourish there has no ink box to ride on).
+      const std::wstring effect = ResolveEffect(state);
 
       if (line_fade < 1.0 && !fading_text_.empty()) {
         DrawLine(graphics, fading_text_, main_bounds, base, state.bold_line,
@@ -1369,10 +1821,17 @@ void DesktopLyricWindow::Paint() {
 
       // The current line sweeps with the song when the words are timed;
       // translation and the next line stay plain.
-      DrawLine(graphics, state.text, main_bounds, base, state.bold_line,
-               line_fade < 1.0 ? ScaledAlpha(state.text_color, line_fade)
-                               : state.text_color,
-               state, main_karaoke);
+      if (effect == L"wave") {
+        DrawWaveLine(graphics, state.text, main_bounds, base,
+                     line_fade < 1.0 ? ScaledAlpha(state.text_color, line_fade)
+                                     : state.text_color,
+                     state, main_karaoke, line_fade, now);
+      } else {
+        DrawLine(graphics, state.text, main_bounds, base, state.bold_line,
+                 line_fade < 1.0 ? ScaledAlpha(state.text_color, line_fade)
+                                 : state.text_color,
+                 state, main_karaoke, effect, now);
+      }
 
       float cursor = top + text_height + line_gap;
 
@@ -1387,7 +1846,7 @@ void DesktopLyricWindow::Paint() {
         }
       }
 
-      if (state.has_lyrics && !state.next_line.empty()) {
+      if (state.has_lyrics && !state.single_line && !state.next_line.empty()) {
         const float next_h = base * 0.46f;
         if (cursor + next_h <= bottom_limit) {
           DrawLine(graphics, state.next_line,
@@ -1486,9 +1945,10 @@ void DesktopLyricWindow::LayoutControls() {
   const float pill_y = 6.0f * dpi_scale_;
   const float center_y = pill_y + pill_h * 0.5f;
 
-  // Transport group (previous, toggle_play, next) + divider + utility (lock, close).
+  // Transport group (previous, toggle_play, next) + divider + utility (lock,
+  // close) + divider + lyric tools (font −/+, the context-menu button).
   const float buttons_w =
-      btn_size * 4.0f + play_size + btn_gap * 3.0f + group_gap;
+      btn_size * 7.0f + play_size + btn_gap * 6.0f + group_gap * 2.0f;
 
   // Song title left of the buttons when available, capped cleanly so the pill
   // stays well inside the window width.
@@ -1526,7 +1986,10 @@ void DesktopLyricWindow::LayoutControls() {
   push_btn("toggle_play", play_size, btn_gap);
   push_btn("next", btn_size, group_gap);
   push_btn("lock", btn_size, btn_gap);
-  push_btn("close", btn_size, 0.0f);
+  push_btn("close", btn_size, group_gap);
+  push_btn("fontSmaller", btn_size, btn_gap);
+  push_btn("fontLarger", btn_size, btn_gap);
+  push_btn("menu", btn_size, 0.0f);
 
   control_pill_rect_ = Gdiplus::RectF(pill_x, pill_y, total, pill_h);
 }
@@ -1596,11 +2059,20 @@ void DesktopLyricWindow::DrawControls(Gdiplus::Graphics& graphics,
                       divider_top + divider_h);
   }
 
-  // Group divider between transport (`next`) and window tools (`lock`).
+  // Group divider between transport (`next`) and window tools (`lock`), and
+  // the second one between the tools and the lyric tools (font −/+ / menu).
   if (control_hit_areas_.size() >= 4) {
     const Gdiplus::RectF& next_box = control_hit_areas_[2].second;
     const Gdiplus::RectF& lock_box = control_hit_areas_[3].second;
     const float sep_x = (next_box.X + next_box.Width + lock_box.X) * 0.5f;
+    graphics.DrawLine(&divider, sep_x, divider_top, sep_x,
+                      divider_top + divider_h);
+  }
+
+  if (control_hit_areas_.size() >= 8) {
+    const Gdiplus::RectF& close_box = control_hit_areas_[4].second;
+    const Gdiplus::RectF& smaller_box = control_hit_areas_[5].second;
+    const float sep_x = (close_box.X + close_box.Width + smaller_box.X) * 0.5f;
     graphics.DrawLine(&divider, sep_x, divider_top, sep_x,
                       divider_top + divider_h);
   }
@@ -1943,7 +2415,9 @@ void DesktopLyricWindow::DrawLine(Gdiplus::Graphics& graphics,
                                   const Gdiplus::RectF& bounds, float size,
                                   bool bold, std::uint32_t color,
                                   const LyricWindowState& state,
-                                  double karaoke) {
+                                  double karaoke,
+                                  const std::wstring& effect,
+                                  ULONGLONG now) {
   if (text.empty()) {
     return;
   }
@@ -1981,6 +2455,35 @@ void DesktopLyricWindow::DrawLine(Gdiplus::Graphics& graphics,
   // alpha, and the shadow and rim have to dissolve with the fill — an
   // outgoing outline that outlives its words reads as a ghost.
   const double line_weight = static_cast<double>((color >> 24) & 0xFF) / 255.0;
+
+  // The scale presets wrap the whole draw: breathe pulses the line in place
+  // (one breath every 3.4 s), bounce is an entrance overshoot keyed to the
+  // line-fade clock — a line arriving with the crossfade also swells past
+  // its rest scale and settles.
+  float effect_scale = 1.0f;
+
+  if (effect == L"breathe") {
+    const double phase =
+        (now % 3400) / 3400.0 * 3.14159265358979 * 2.0;
+    effect_scale = 1.0f + static_cast<float>(std::sin(phase)) * 0.016f;
+  } else if (effect == L"bounce") {
+    const double age =
+        std::clamp((now - fade_started_) / 300.0, 0.0, 1.0);
+    const double t = age - 1.0;
+    const double back = t * t * (2.70158 * t + 1.70158);
+    effect_scale = 1.0f + static_cast<float>(back * 0.12);
+  }
+
+  const bool scaled = effect_scale != 1.0f;
+  const Gdiplus::GraphicsState scale_state = scaled ? graphics.Save() : 0;
+
+  if (scaled) {
+    const float cx = bounds.X + bounds.Width * 0.5f;
+    const float cy = bounds.Y + bounds.Height * 0.5f;
+    graphics.TranslateTransform(cx, cy);
+    graphics.ScaleTransform(effect_scale, effect_scale);
+    graphics.TranslateTransform(-cx, -cy);
+  }
 
   // A low halo of the line's own colour: what keeps the words present over a
   // bright wallpaper without a thicker rim — two pen rings dissolving
@@ -2023,6 +2526,32 @@ void DesktopLyricWindow::DrawLine(Gdiplus::Graphics& graphics,
                          state.stroke_width * 2.0 * dpi_scale_));
     pen.SetLineJoin(Gdiplus::LineJoinRound);
     graphics.DrawPath(&pen, &path);
+  }
+
+  // The neon preset's halo: a hue-cycling ring pulsing around the letters,
+  // drawn under the fill the same way the rim is, so both the sweep and the
+  // plain gloss keep it.
+  if (effect == L"neon") {
+    Gdiplus::RectF ink;
+    path.GetBounds(&ink);
+
+    if (ink.Width >= 1.0f) {
+      const double degrees = (now % 6400) / 6400.0 * 360.0;
+      const double pulse = 0.5 + 0.5 * std::sin(now / 460.0);
+      const std::uint32_t shifted = HueRotated(color, degrees);
+      const BYTE ring_alpha =
+          static_cast<BYTE>((96 + 74 * pulse) * fade * line_weight);
+
+      Gdiplus::Pen ring(
+          Gdiplus::Color(ring_alpha,
+                         static_cast<BYTE>((shifted >> 16) & 0xFF),
+                         static_cast<BYTE>((shifted >> 8) & 0xFF),
+                         static_cast<BYTE>(shifted & 0xFF)),
+          static_cast<Gdiplus::REAL>(
+              (state.stroke_width * 2.0 + 6.0) * dpi_scale_));
+      ring.SetLineJoin(Gdiplus::LineJoinRound);
+      graphics.DrawPath(&ring, &path);
+    }
   }
 
   // The karaoke sweep: what the song has sung fills bright, what lies ahead
@@ -2083,43 +2612,7 @@ void DesktopLyricWindow::DrawLine(Gdiplus::Graphics& graphics,
     }
 
     const std::vector<float>& edges = sweep_edges_;
-
-    // Where the sung edge sits. Word timing wins: the edge rides the word
-    // being sung, and between pushes it advances on the window's own clock —
-    // a 200 ms push cadence must not freeze the highlight mid-word. Plain
-    // LRC falls back to an equal slice of the line per character.
-    float sweep_x;
-
-    if (!state.word_ranges.empty()) {
-      const int count = static_cast<int>(state.word_ranges.size());
-      const int active =
-          state.word_index >= 0 ? std::clamp(state.word_index, 0, count - 1) : 0;
-      float frac = state.word_index >= 0
-                       ? static_cast<float>(std::clamp(state.word_progress, 0.0, 1.0))
-                       : 0.0f;
-
-      if (state.playing && state.word_remain_ms > 0.0) {
-        const double elapsed =
-            static_cast<double>(::GetTickCount64() - word_stamp_);
-        frac = std::clamp(
-            frac + static_cast<float>(elapsed / state.word_remain_ms), 0.0f,
-            1.0f);
-      }
-
-      const auto& range = state.word_ranges[static_cast<size_t>(active)];
-      const int begin = std::clamp(range.first, 0, chars);
-      const int finish = std::clamp(range.second, begin, chars);
-      const float from = ink.X + edges[static_cast<size_t>(begin)];
-      const float to = ink.X + edges[static_cast<size_t>(finish)];
-      sweep_x = from + (to - from) * frac;
-    } else {
-      const float char_pos = static_cast<float>(sung_edge) * chars;
-      const int index = std::clamp(static_cast<int>(char_pos), 0, chars - 1);
-      const float into_char =
-          std::clamp(char_pos - static_cast<float>(index), 0.0f, 1.0f);
-      const float advance = std::max(0.0f, edges[index + 1] - edges[index]);
-      sweep_x = ink.X + edges[index] + advance * into_char;
-    }
+    const float sweep_x = KaraokeSweepX(state, edges, ink, chars, karaoke);
 
     // The sweep edge is a short gradient band rather than a razor: a clip
     // edge reads as paint crossing the word, a soft band reads as the song
@@ -2145,6 +2638,63 @@ void DesktopLyricWindow::DrawLine(Gdiplus::Graphics& graphics,
 
     graphics.FillPath(&brush, &path);
 
+    // Decorations that ride on the finished letterforms. Each clips itself
+    // to the glyphs, so a flourish can never bleed onto the wallpaper.
+    if (effect == L"shimmer") {
+      const Gdiplus::GraphicsState saved = graphics.Save();
+      graphics.SetClip(&path, Gdiplus::CombineModeIntersect);
+
+      const float band_w = std::max(20.0f, ink.Width * 0.16f);
+      const double cycle = (now % 2600) / 2600.0;
+      const float x =
+          ink.X - band_w + static_cast<float>(cycle) * (ink.Width + band_w * 2.0f);
+
+      Gdiplus::Color shine[3] = {
+          Gdiplus::Color(0, 255, 255, 255),
+          Gdiplus::Color(static_cast<BYTE>(120 * fade), 255, 255, 255),
+          Gdiplus::Color(0, 255, 255, 255)};
+      const Gdiplus::REAL shine_stops[3] = {0.0f, 0.5f, 1.0f};
+      Gdiplus::LinearGradientBrush shine_band(
+          Gdiplus::RectF(x, ink.Y, band_w, std::max(1.0f, ink.Height)),
+          shine[0], shine[2], Gdiplus::LinearGradientModeHorizontal);
+      shine_band.SetInterpolationColors(shine, shine_stops, 3);
+      graphics.FillRectangle(&shine_band, x, ink.Y, band_w,
+                             std::max(1.0f, ink.Height));
+      graphics.Restore(saved);
+    } else if (effect == L"starlight") {
+      // Twinkles: a handful of pseudo-random dots inside the ink box, each
+      // blinking on its own phase — seeded by the text, so the same line
+      // always carries the same star field.
+      std::uint32_t seed = 2166136261u;
+      for (const wchar_t ch : text) {
+        seed ^= static_cast<std::uint32_t>(ch);
+        seed *= 16777619u;
+      }
+
+      const int count = 10;
+      for (int i = 0; i < count; ++i) {
+        seed = seed * 1664525u + 1013904223u;
+        const float fx = ((seed >> 8) & 0xFFFF) / 65535.0f;
+        seed = seed * 1664525u + 1013904223u;
+        const float fy = ((seed >> 8) & 0xFFFF) / 65535.0f;
+        seed = seed * 1664525u + 1013904223u;
+        const double phase = ((seed >> 8) & 0xFFFF) / 65535.0 * 6.2831853;
+        const double twinkle =
+            0.5 + 0.5 * std::sin(now / 380.0 + phase);
+        const float dot = (0.8f + 2.0f * static_cast<float>(twinkle)) * dpi_scale_;
+        const float x = ink.X + fx * ink.Width;
+        const float y = ink.Y + fy * ink.Height;
+
+        Gdiplus::SolidBrush star(Gdiplus::Color(
+            static_cast<BYTE>(210 * twinkle * fade), 255, 252, 240));
+        graphics.FillEllipse(&star, x - dot * 0.5f, y - dot * 0.5f, dot, dot);
+      }
+    }
+
+    if (scaled) {
+      graphics.Restore(scale_state);
+    }
+
     return;
   }
 
@@ -2156,6 +2706,172 @@ void DesktopLyricWindow::DrawLine(Gdiplus::Graphics& graphics,
       WithAlpha(color, fade), WithAlpha(color, fade * 0.74),
       Gdiplus::LinearGradientModeVertical);
   graphics.FillPath(&gloss, &path);
+
+  if (scaled) {
+    graphics.Restore(scale_state);
+  }
+}
+
+float DesktopLyricWindow::KaraokeSweepX(const LyricWindowState& state,
+                                        const std::vector<float>& edges,
+                                        const Gdiplus::RectF& ink,
+                                        int chars, double karaoke) {
+  // Word timing wins: the edge rides the word being sung, and between pushes
+  // it advances on the window's own clock — a 200 ms push cadence must not
+  // freeze the highlight mid-word. Plain LRC falls back to an equal slice of
+  // the line per character.
+  if (!state.word_ranges.empty()) {
+    const int count = static_cast<int>(state.word_ranges.size());
+    const int active =
+        state.word_index >= 0 ? std::clamp(state.word_index, 0, count - 1) : 0;
+    float frac = state.word_index >= 0
+                     ? static_cast<float>(std::clamp(state.word_progress, 0.0, 1.0))
+                     : 0.0f;
+
+    if (state.playing && state.word_remain_ms > 0.0) {
+      const double elapsed =
+          static_cast<double>(::GetTickCount64() - word_stamp_);
+      frac = std::clamp(frac + static_cast<float>(elapsed / state.word_remain_ms),
+                        0.0f, 1.0f);
+    }
+
+    const auto& range = state.word_ranges[static_cast<size_t>(active)];
+    const int begin = std::clamp(range.first, 0, chars);
+    const int finish = std::clamp(range.second, begin, chars);
+    const float from = ink.X + edges[static_cast<size_t>(begin)];
+    const float to = ink.X + edges[static_cast<size_t>(finish)];
+
+    return from + (to - from) * frac;
+  }
+
+  const double sung_edge = std::clamp(karaoke, 0.0, 1.0);
+  const float char_pos = static_cast<float>(sung_edge) * chars;
+  const int index = std::clamp(static_cast<int>(char_pos), 0, chars - 1);
+  const float into_char =
+      std::clamp(char_pos - static_cast<float>(index), 0.0f, 1.0f);
+  const float advance = std::max(0.0f, edges[index + 1] - edges[index]);
+
+  return ink.X + edges[index] + advance * into_char;
+}
+
+void DesktopLyricWindow::DrawWaveLine(Gdiplus::Graphics& graphics,
+                                      const std::wstring& text,
+                                      const Gdiplus::RectF& bounds, float size,
+                                      std::uint32_t color,
+                                      const LyricWindowState& state,
+                                      double karaoke, double line_fade,
+                                      ULONGLONG now) {
+  const int chars = static_cast<int>(text.length());
+
+  if (chars == 0) {
+    return;
+  }
+
+  // The wave draws the main line only, so the weight comes from the style's
+  // main-line bold flag rather than a parameter.
+  const bool bold = state.bold_line;
+  const INT style = bold ? Gdiplus::FontStyleBold : Gdiplus::FontStyleRegular;
+  const std::wstring family_name = EffectiveFontFamily(state.font_family);
+  const Gdiplus::FontFamily effective(family_name.c_str());
+
+  Gdiplus::StringFormat format;
+  format.SetAlignment(state.alignment == L"left"
+                          ? Gdiplus::StringAlignmentNear
+                          : state.alignment == L"right" ? Gdiplus::StringAlignmentFar
+                                                        : Gdiplus::StringAlignmentCenter);
+  format.SetLineAlignment(Gdiplus::StringAlignmentCenter);
+  format.SetFormatFlags(Gdiplus::StringFormatFlagsNoWrap |
+                        Gdiplus::StringFormatFlagsNoClip);
+
+  const float inset = 24.0f * dpi_scale_;
+  Gdiplus::RectF layout(bounds.X + inset, bounds.Y,
+                        std::max(1.0f, bounds.Width - inset * 2.0f),
+                        bounds.Height);
+
+  Gdiplus::GraphicsPath whole;
+  whole.AddString(text.c_str(), -1, &effective, style,
+                  static_cast<Gdiplus::REAL>(size), layout, &format);
+  Gdiplus::RectF ink;
+  whole.GetBounds(&ink);
+
+  if (ink.Width < 1.0f) {
+    return;
+  }
+
+  // The same once-per-line edge measurement the sweep uses positions each
+  // glyph's slice.
+  if (text != sweep_text_ || size != sweep_size_ || bold != sweep_bold_ ||
+      state.font_family != sweep_family_) {
+    std::vector<float> measured_edges(static_cast<size_t>(chars) + 1);
+
+    for (int count = 0; count <= chars; ++count) {
+      Gdiplus::GraphicsPath piece;
+      piece.AddString(text.c_str(), count, &effective, style,
+                      static_cast<Gdiplus::REAL>(size), layout, &format);
+
+      Gdiplus::RectF box;
+      piece.GetBounds(&box);
+      measured_edges[static_cast<size_t>(count)] = box.Width;
+    }
+
+    sweep_text_ = text;
+    sweep_family_ = state.font_family;
+    sweep_size_ = size;
+    sweep_bold_ = bold;
+    sweep_edges_ = std::move(measured_edges);
+  }
+
+  const std::vector<float>& edges = sweep_edges_;
+  const float sweep_x =
+      karaoke >= 0.0 ? KaraokeSweepX(state, edges, ink, chars, karaoke) : -1.0e6f;
+
+  const double fade = std::clamp(state.opacity, 0.0, 1.0) *
+                      std::clamp(line_fade, 0.0, 1.0);
+  const double line_weight = static_cast<double>((color >> 24) & 0xFF) / 255.0;
+  const BYTE cr = static_cast<BYTE>((color >> 16) & 0xFF);
+  const BYTE cg = static_cast<BYTE>((color >> 8) & 0xFF);
+  const BYTE cb = static_cast<BYTE>(color & 0xFF);
+  const bool chromatic = (std::max({cr, cg, cb}) - std::min({cr, cg, cb})) > 24;
+  const Gdiplus::Color sung = WithAlpha(color, fade);
+  const Gdiplus::Color unsung =
+      state.unsung_color != 0
+          ? WithAlpha(state.unsung_color, fade * line_weight)
+          : chromatic ? WithAlpha(0xFFFFFFFF, fade * line_weight * 0.72)
+                      : WithAlpha(color, fade * 0.56);
+
+  Gdiplus::SolidBrush sung_brush(sung);
+  Gdiplus::SolidBrush unsung_brush(unsung);
+  Gdiplus::Pen stroke_pen(WithAlpha(state.stroke_color, fade * line_weight),
+                          static_cast<Gdiplus::REAL>(
+                              std::max(0.5, state.stroke_width) * dpi_scale_));
+  stroke_pen.SetLineJoin(Gdiplus::LineJoinRound);
+  const bool draw_stroke = state.stroke_width > 0.01;
+
+  // Phase per glyph: each neighbour lags half a radian, the whole line rolls
+  // on a ~1.7 s cycle, and the amplitude fades with the crossfade weight.
+  const float amplitude = 3.2f * dpi_scale_;
+  const int limit = std::min(chars, 64);
+
+  for (int i = 0; i < limit; ++i) {
+    const float left = edges[static_cast<size_t>(i)];
+    const float width_i = std::max(1.0f, edges[static_cast<size_t>(i + 1)] - left);
+    const float dy =
+        static_cast<float>(std::sin(now / 270.0 + i * 0.55)) * amplitude;
+
+    Gdiplus::GraphicsPath glyph;
+    glyph.AddString(text.c_str() + i, 1, &effective, style,
+                    static_cast<Gdiplus::REAL>(size),
+                    Gdiplus::RectF(ink.X + left, layout.Y + dy, width_i,
+                                   layout.Height),
+                    &format);
+
+    if (draw_stroke) {
+      graphics.DrawPath(&stroke_pen, &glyph);
+    }
+
+    const float center_x = ink.X + left + width_i * 0.5f;
+    graphics.FillPath(center_x <= sweep_x ? &sung_brush : &unsung_brush, &glyph);
+  }
 }
 
 }  // namespace media_core_audio

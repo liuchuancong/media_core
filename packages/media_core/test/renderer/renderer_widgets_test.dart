@@ -1,5 +1,5 @@
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:media_core/src/renderer/surface/player_renderer.dart';
 import 'package:media_core/src/renderer/surface/player_surface.dart';
 import 'package:media_core/src/renderer/view/player_overlay.dart';

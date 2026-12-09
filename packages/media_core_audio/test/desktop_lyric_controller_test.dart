@@ -123,4 +123,72 @@ void main() {
     expect(desktop.locked, isFalse);
     expect(locked, <bool>[true, false]);
   });
+
+  test('forwards the overlay menu actions to the host handler only', () async {
+    final player = await _player();
+    final transport = _FakeTransport();
+    final seen = <DesktopLyricAction>[];
+    final desktop = DesktopLyricController(
+      player,
+      transport: transport,
+      permissions: AudioPermissionService(transport: NoopAudioPermissionTransport()),
+      onHostAction: (action) async {
+        seen.add(action);
+      },
+    );
+    addTearDown(desktop.dispose);
+
+    expect(await desktop.show(), isTrue);
+    await pumpEventQueue();
+
+    transport._actions.add(DesktopLyricAction.fontSmaller);
+    transport._actions.add(DesktopLyricAction.bubbleSkinSpace);
+    transport._actions.add(DesktopLyricAction.seekLyricForward);
+    transport._actions.add(DesktopLyricAction.toggleTraditional);
+    transport._actions.add(DesktopLyricAction.openSettings);
+    // Transport-level actions stay with the controller, not the host.
+    transport._actions.add(DesktopLyricAction.next);
+    await pumpEventQueue();
+
+    expect(seen, <DesktopLyricAction>[
+      DesktopLyricAction.fontSmaller,
+      DesktopLyricAction.bubbleSkinSpace,
+      DesktopLyricAction.seekLyricForward,
+      DesktopLyricAction.toggleTraditional,
+      DesktopLyricAction.openSettings,
+    ]);
+  });
+
+  test('single-line display hides the upcoming line and flags the menu state', () async {
+    final player = await _player();
+    final transport = _FakeTransport();
+    final desktop = DesktopLyricController(
+      player,
+      transport: transport,
+      permissions: AudioPermissionService(transport: NoopAudioPermissionTransport()),
+      showTraditional: true,
+    );
+    addTearDown(desktop.dispose);
+
+    expect(await desktop.show(), isTrue);
+
+    const document = LyricDocument(
+      lines: <LyricLine>[
+        LyricLine(start: Duration.zero, end: Duration(seconds: 4), text: '你说爱过'),
+        LyricLine(start: Duration(seconds: 4), end: Duration(seconds: 8), text: '不留痕迹'),
+      ],
+    );
+    await desktop.setDocument(document);
+    await desktop.setDisplayOptions(const LyricDisplayOptions(singleLine: true));
+    await pumpEventQueue();
+
+    final state = transport.states.last;
+    expect(state.singleLine, isTrue);
+    expect(state.nextLine, isNull);
+    expect(state.showTraditional, isTrue);
+
+    final map = state.toMap();
+    expect(map['singleLine'], isTrue);
+    expect(map.containsKey('nextLine'), isFalse);
+  });
 }

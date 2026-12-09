@@ -21,7 +21,16 @@ final class DesktopLyricStyle {
     this.boldLine = true,
     this.boldExtended = false,
     this.vertical = false,
+    this.bubbleSkinPath,
+    this.bubbleOpacity = 1.0,
+    this.effectId = DesktopLyricStyle.effectAuto,
   });
+
+  /// The built-in "auto" lyric effect: the window picks a flourish per track.
+  static const String effectAuto = 'auto';
+
+  /// The built-in classic effect: the plain karaoke sweep, no flourish.
+  static const String effectClassic = 'classic';
 
   /// Font family, when the host can resolve one.
   final String? fontFamily;
@@ -68,6 +77,22 @@ final class DesktopLyricStyle {
   /// horizontal-script glyphs rotate, lines stack as columns.
   final bool vertical;
 
+  /// Absolute path of the bubble background image (PNG), baked by the host
+  /// from its skin registry. Null draws the bare text with no bubble. The
+  /// image is drawn nine-sliced behind the lyric block — design skins with
+  /// decorative corners and a stretchable middle.
+  final String? bubbleSkinPath;
+
+  /// Bubble opacity multiplier applied to the skin image, 0.0–1.0 — the
+  /// viewer's 气泡透明度 on top of whatever alpha the skin itself carries.
+  final double bubbleOpacity;
+
+  /// Which lyric effect preset renders the line. One of the `effect*`
+  /// constants above or a host-defined id; an unknown id falls back to
+  /// [effectClassic] on the window side. `'auto'` lets the window pick a
+  /// flourish per track.
+  final String effectId;
+
   /// Creates a copy with selected fields replaced.
   DesktopLyricStyle copyWith({
     Object? fontFamily = _sentinel,
@@ -82,6 +107,9 @@ final class DesktopLyricStyle {
     bool? boldLine,
     bool? boldExtended,
     bool? vertical,
+    Object? bubbleSkinPath = _sentinel,
+    double? bubbleOpacity,
+    String? effectId,
   }) {
     return DesktopLyricStyle(
       fontFamily: identical(fontFamily, _sentinel) ? this.fontFamily : fontFamily as String?,
@@ -96,6 +124,9 @@ final class DesktopLyricStyle {
       boldLine: boldLine ?? this.boldLine,
       boldExtended: boldExtended ?? this.boldExtended,
       vertical: vertical ?? this.vertical,
+      bubbleSkinPath: identical(bubbleSkinPath, _sentinel) ? this.bubbleSkinPath : bubbleSkinPath as String?,
+      bubbleOpacity: bubbleOpacity ?? this.bubbleOpacity,
+      effectId: effectId ?? this.effectId,
     );
   }
 
@@ -114,6 +145,9 @@ final class DesktopLyricStyle {
       'boldLine': boldLine,
       'boldExtended': boldExtended,
       'vertical': vertical,
+      if (bubbleSkinPath != null) 'bubbleSkinPath': bubbleSkinPath,
+      'bubbleOpacity': bubbleOpacity,
+      'effectId': effectId,
     };
   }
 
@@ -219,6 +253,10 @@ final class DesktopLyricState {
     this.visible = true,
     this.style = const DesktopLyricStyle(),
     this.hasLyrics = true,
+    this.showTranslation = true,
+    this.showRomanization = true,
+    this.showTraditional = false,
+    this.singleLine = false,
   });
 
   /// Current line text.
@@ -280,6 +318,24 @@ final class DesktopLyricState {
   /// "no lyrics" placeholder instead of an empty box.
   final bool hasLyrics;
 
+  /// Whether translations are being shown — feeds the overlay context menu's
+  /// checkmark for 翻译歌词. Purely informational: the text itself already
+  /// arrives transformed.
+  final bool showTranslation;
+
+  /// Whether romanizations are being shown — the 音译歌词 checkmark.
+  final bool showRomanization;
+
+  /// Whether the displayed text is traditionalized — the 显示繁体歌词
+  /// checkmark. The host transforms the text before pushing; the window only
+  /// mirrors the flag.
+  final bool showTraditional;
+
+  /// Whether only the current line is shown (the upcoming line hidden) — the
+  /// 切换单行 checkmark. Unlike the flags above this also changes layout: the
+  /// window reserves a single line's height.
+  final bool singleLine;
+
   /// Serializes for the platform channel.
   Map<String, Object?> toMap() {
     return <String, Object?>{
@@ -302,6 +358,10 @@ final class DesktopLyricState {
       'clickThrough': clickThrough,
       'visible': visible,
       'hasLyrics': hasLyrics,
+      'showTranslation': showTranslation,
+      'showRomanization': showRomanization,
+      'showTraditional': showTraditional,
+      'singleLine': singleLine,
       'style': style.toMap(),
     };
   }

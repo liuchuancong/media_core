@@ -1,6 +1,6 @@
 import 'package:example/language.dart';
 import 'package:example/ui/demo_log.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Shared shell for the runnable demo pages.
 ///

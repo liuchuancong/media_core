@@ -586,6 +586,11 @@ void MediaCoreAudioPlugin::HandleMethodCall(
     state.playing = BoolAt(*arguments, "playing", false);
     state.locked = BoolAt(*arguments, "locked", false);
     state.has_lyrics = BoolAt(*arguments, "hasLyrics", true);
+    // Context-menu checkmarks (and, for singleLine, the layout reserve).
+    state.show_translation = BoolAt(*arguments, "showTranslation", true);
+    state.show_romanization = BoolAt(*arguments, "showRomanization", true);
+    state.show_traditional = BoolAt(*arguments, "showTraditional", false);
+    state.single_line = BoolAt(*arguments, "singleLine", false);
 
     // The Dart state's `style` key carries the visual properties.
     const auto style_iterator =
@@ -616,6 +621,14 @@ void MediaCoreAudioPlugin::HandleMethodCall(
         state.bold_line = BoolAt(*style, "boldLine", state.bold_line);
         state.vertical = BoolAt(*style, "vertical", state.vertical);
         state.bold_extended = BoolAt(*style, "boldExtended", state.bold_extended);
+        state.bubble_skin_path = WideFromUtf8(StringAt(*style, "bubbleSkinPath"));
+        state.bubble_opacity = NumberAt(*style, "bubbleOpacity", state.bubble_opacity);
+
+        const std::string effect = StringAt(*style, "effectId");
+
+        if (!effect.empty()) {
+          state.effect_id = WideFromUtf8(effect);
+        }
       }
     }
 

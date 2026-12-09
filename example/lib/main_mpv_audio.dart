@@ -3,7 +3,7 @@ import 'dart:io';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import 'package:media_core/media_core.dart';
 import 'package:media_core_mpv_audio/media_core_mpv_audio.dart';

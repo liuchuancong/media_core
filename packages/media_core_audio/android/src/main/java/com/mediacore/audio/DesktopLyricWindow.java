@@ -79,6 +79,7 @@ final class DesktopLyricWindow {
   private boolean lockedApplied;
   private boolean playing;
   private boolean hasLyrics = true;
+  private boolean singleLine;
   private double progress;
   private int textColor = Color.WHITE;
   private int strokeColor = Color.BLACK;
@@ -88,6 +89,12 @@ final class DesktopLyricWindow {
   private float lineGap = 0f;
   private boolean boldLine = true;
   private boolean boldExtended = false;
+  // The bubble background: the host bakes a skin image; a window manager view
+  // cannot nine-slice an arbitrary bitmap, so the skin collapses to its
+  // dominant colour (transparent pixels excluded) behind the rounded card.
+  private boolean hasBubble;
+  private float bubbleOpacity = 1f;
+  private int bubbleColor = COLOR_BACKGROUND;
 
   /** True while the user is dragging the window. */
   private boolean dragging;
@@ -174,6 +181,7 @@ final class DesktopLyricWindow {
 
     playing = bool(map.get("playing"), playing);
     hasLyrics = bool(map.get("hasLyrics"), hasLyrics);
+    singleLine = bool(map.get("singleLine"), singleLine);
     progress = number(map.get("progress"), progress);
     locked = bool(map.get("locked"), locked);
 
@@ -196,10 +204,20 @@ final class DesktopLyricWindow {
       lineGap = (float) number(style.get("lineGap"), lineGap);
       boldLine = bool(style.get("boldLine"), boldLine);
       boldExtended = bool(style.get("boldExtended"), boldExtended);
+      bubbleOpacity = (float) Math.max(0.0, Math.min(1.0, number(style.get("bubbleOpacity"), bubbleOpacity)));
+
+      final String skinPath = string(style.get("bubbleSkinPath"));
+      hasBubble = skinPath != null && !skinPath.isEmpty();
+
+      if (hasBubble) {
+        bubbleColor = dominantColor(skinPath);
+      }
     }
 
     if (shown && root != null) {
       render(text, translation, nextLine);
+      // The bubble colour follows the skin even while the song keeps playing.
+      root.setBackground(rounded(backgroundBubbleColor(), dp(14)));
 
       // Only a *change* of the lock state re-applies the window flags: doing
       // it per lyric line would keep postponing the click-through transition
@@ -239,7 +257,7 @@ final class DesktopLyricWindow {
     root = new LinearLayout(context);
     root.setOrientation(LinearLayout.VERTICAL);
     root.setPadding(dp(16), dp(8), dp(16), dp(8));
-    root.setBackground(rounded(COLOR_BACKGROUND, dp(14)));
+    root.setBackground(rounded(backgroundBubbleColor(), dp(14)));
 
     controls = new LinearLayout(context);
     controls.setOrientation(LinearLayout.HORIZONTAL);
@@ -380,7 +398,7 @@ final class DesktopLyricWindow {
     ((LinearLayout.LayoutParams) translationView.getLayoutParams()).topMargin = dp(lineGap);
 
     nextView.setText(nextLine == null ? "" : nextLine);
-    nextView.setVisibility(nextLine == null || nextLine.isEmpty() ? View.GONE : View.VISIBLE);
+    nextView.setVisibility(nextLine == null || nextLine.isEmpty() || singleLine ? View.GONE : View.VISIBLE);
     ((LinearLayout.LayoutParams) nextView.getLayoutParams()).topMargin = dp(lineGap);
 
     playPauseButton.setImageResource(playing ? android.R.drawable.ic_media_pause : android.R.drawable.ic_media_play);
@@ -556,6 +574,77 @@ final class DesktopLyricWindow {
     drawable.setCornerRadius(radius);
 
     return drawable;
+  }
+
+  /** The card behind the lyrics: the skin's dominant colour when a skin is
+   * set, the stock translucent black otherwise. */
+  private int backgroundBubbleColor() {
+    if (!hasBubble) {
+      return COLOR_BACKGROUND;
+    }
+
+    final int alpha = (int) (((bubbleColor >>> 24) & 0xFF) * bubbleOpacity);
+
+    return (alpha << 24) | (bubbleColor & 0x00FFFFFF);
+  }
+
+  /**
+   * The average colour of a skin image, transparent pixels excluded — a
+   * lightweight stand-in for the nine-sliced bitmap the Windows window draws.
+   * A file that cannot be decoded (or an all-transparent one) falls back to
+   * the stock background rather than drawing garbage.
+   */
+  private int dominantColor(String path) {
+    try {
+      final android.graphics.BitmapFactory.Options bounds = new android.graphics.BitmapFactory.Options();
+      bounds.inJustDecodeBounds = true;
+      android.graphics.BitmapFactory.decodeFile(path, bounds);
+
+      if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
+        return COLOR_BACKGROUND;
+      }
+
+      final android.graphics.BitmapFactory.Options options = new android.graphics.BitmapFactory.Options();
+      options.inSampleSize = Math.max(1, Math.max(bounds.outWidth, bounds.outHeight) / 32);
+      final android.graphics.Bitmap bitmap = android.graphics.BitmapFactory.decodeFile(path, options);
+
+      if (bitmap == null) {
+        return COLOR_BACKGROUND;
+      }
+
+      long red = 0;
+      long green = 0;
+      long blue = 0;
+      long counted = 0;
+
+      for (int y = 0; y < bitmap.getHeight(); y++) {
+        for (int x = 0; x < bitmap.getWidth(); x++) {
+          final int pixel = bitmap.getPixel(x, y);
+
+          if ((pixel >>> 24) < 32) {
+            continue;
+          }
+
+          red += (pixel >> 16) & 0xFF;
+          green += (pixel >> 8) & 0xFF;
+          blue += pixel & 0xFF;
+          counted++;
+        }
+      }
+
+      bitmap.recycle();
+
+      if (counted == 0) {
+        return COLOR_BACKGROUND;
+      }
+
+      return 0xFF000000
+          | (((int) (red / counted)) << 16)
+          | (((int) (green / counted)) << 8)
+          | ((int) (blue / counted));
+    } catch (RuntimeException | OutOfMemoryError ignored) {
+      return COLOR_BACKGROUND;
+    }
   }
 
   private static String string(Object value) {

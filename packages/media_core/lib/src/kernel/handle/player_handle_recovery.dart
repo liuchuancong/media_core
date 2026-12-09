@@ -538,7 +538,7 @@ extension PlayerHandleRecovery on PlayerHandle {
     }
 
     switch (event) {
-      case RecoveryLadderStarted(failure: final failure, :final plan):
+      case RecoveryLadderStarted(:final failure, :final plan):
         _publish(PlayerEventType.recovery, <String, Object?>{
           'action': 'started',
           'code': failure?.code.value,
@@ -547,7 +547,7 @@ extension PlayerHandleRecovery on PlayerHandle {
           'plan': plan.map((kind) => kind.name).toList(),
         });
 
-      case RecoveryLadderStepStarted(step: final step, attempt: final attempt):
+      case RecoveryLadderStepStarted(:final step, :final attempt):
         _publish(PlayerEventType.recovery, <String, Object?>{
           'action': 'step',
           'step': step?.label,
@@ -555,7 +555,7 @@ extension PlayerHandleRecovery on PlayerHandle {
           'attempt': attempt,
         });
 
-      case RecoveryLadderStepFailed(step: final step, failure: final failure, attempt: final attempt):
+      case RecoveryLadderStepFailed(:final step, :final failure, :final attempt):
         _publish(PlayerEventType.recovery, <String, Object?>{
           'action': 'stepFailed',
           'step': step?.label,
@@ -564,14 +564,14 @@ extension PlayerHandleRecovery on PlayerHandle {
           'message': failure?.message,
         });
 
-      case RecoveryLadderCompleted(step: final step, attempt: final attempt):
+      case RecoveryLadderCompleted(:final step, :final attempt):
         _publish(PlayerEventType.recovery, <String, Object?>{
           'action': 'completed',
           'step': step?.label,
           'attempt': attempt,
         });
 
-      case RecoveryLadderExhausted(failure: final failure, attempt: final attempt, message: final message):
+      case RecoveryLadderExhausted(:final failure, :final attempt, :final message):
         _publish(PlayerEventType.recovery, <String, Object?>{
           'action': 'exhausted',
           'attempts': attempt,
@@ -580,7 +580,7 @@ extension PlayerHandleRecovery on PlayerHandle {
 
         _publishFatal(failure);
 
-      case RecoveryLadderCancelled(attempt: final attempt, message: final message):
+      case RecoveryLadderCancelled(:final attempt, :final message):
         _publish(PlayerEventType.recovery, <String, Object?>{
           'action': 'cancelled',
           'attempt': attempt,

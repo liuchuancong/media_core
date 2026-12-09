@@ -13,6 +13,7 @@
 #include <atomic>
 #include <cstdint>
 #include <functional>
+#include <memory>
 #include <mutex>
 #include <string>
 #include <thread>
@@ -48,6 +49,14 @@ struct LyricWindowState {
   bool locked = false;
   bool has_lyrics = true;
   bool visible = false;
+  // The overlay context menu's checkmarks (翻译歌词 / 音译歌词 / 显示繁体
+  // 歌词 / 切换单行). Informational for the first three — the text arrives
+  // already transformed; `single_line` also drops the upcoming line's height
+  // reserve.
+  bool show_translation = true;
+  bool show_romanization = true;
+  bool show_traditional = false;
+  bool single_line = false;
 
   // Style.
   std::wstring font_family = L"Microsoft YaHei UI";
@@ -64,6 +73,14 @@ struct LyricWindowState {
   bool bold_line = true;
   bool bold_extended = false;
   bool vertical = false;
+  // Bubble background: absolute path of the skin PNG, drawn nine-sliced
+  // behind the lyric block; empty draws bare text. The opacity multiplies
+  // whatever alpha the skin itself carries. `effect_id` names the lyric
+  // effect preset ("auto" / "classic" / shimmer / breathe / starlight /
+  // bounce / wave / neon); unknown ids fall back to classic.
+  std::wstring bubble_skin_path;
+  double bubble_opacity = 1.0;
+  std::wstring effect_id = L"auto";
 
   // Loudness meter (EBU R128, LUFS). Inactive means no probe in the
   // audio chain (or the song is paused) and no bars are painted.
@@ -137,6 +154,25 @@ class DesktopLyricWindow {
   void ApplyClickThrough();
   void SetPendingAction(const std::string& action);
 
+  /// The right-click (and strip menu-button) menu: font steps, bubble skins,
+  /// lyric-timeline offsets, secondary-track toggles, single line, settings.
+  /// Screen coordinates from the mouse, or `-1/-1` for keyboard invocation.
+  void ShowContextMenu(int screen_x, int screen_y);
+
+  /// The bubble backdrop behind the lyric block: the skin PNG nine-sliced
+  /// (decorative corners, stretchable middle) at [LyricWindowState::
+  /// bubble_opacity]. No-op when no skin is set or it cannot load.
+  void DrawBubble(Gdiplus::Graphics& graphics, const LyricWindowState& state,
+                  float width, float height, float chrome);
+
+  /// The skin bitmap for the current path, loaded on the window thread and
+  /// cached until the path changes; null when unset or unloadable.
+  Gdiplus::Bitmap* BubbleSkin(const std::wstring& path);
+
+  /// Which effect preset renders the main line: resolves "auto" (a stable
+  /// per-track pick from the title hash) and unknown ids.
+  static std::wstring ResolveEffect(const LyricWindowState& state);
+
   /// Snapshots the drawn state; every reader takes this lock.
   LyricWindowState Snapshot();
 
@@ -147,11 +183,32 @@ class DesktopLyricWindow {
   /// the fill, and either a vertical gloss or — when [karaoke] sits in
   /// 0…1 — the sung/unsung sweep read off the line's own progress. The
   /// colour's alpha can carry a crossfade weight; everything inside scales
-  /// with it.
+  /// with it. [effect] decorates the line for the effect presets that ride
+  /// on one path (shimmer band, starlight, neon glow, breathe/bounce scale);
+  /// `wave` re-lays the glyphs and is drawn by [DrawWaveLine] instead.
   void DrawLine(Gdiplus::Graphics& graphics, const std::wstring& text,
                 const Gdiplus::RectF& bounds, float size, bool bold,
                 std::uint32_t color, const LyricWindowState& state,
-                double karaoke = -1.0);
+                double karaoke = -1.0,
+                const std::wstring& effect = L"classic",
+                ULONGLONG now = 0);
+
+  /// The wave effect: per-character sine offsets riding on the karaoke fill —
+  /// each glyph bobs out of phase with its neighbours, so the line reads as
+  /// undulating. Falls back to [DrawLine] for long lines, where the per-glyph
+  /// paths would cost more than the flourish is worth.
+  void DrawWaveLine(Gdiplus::Graphics& graphics, const std::wstring& text,
+                    const Gdiplus::RectF& bounds, float size,
+                    std::uint32_t color, const LyricWindowState& state,
+                    double karaoke, double line_fade, ULONGLONG now);
+
+  /// Where the karaoke sung edge sits, in x pixels inside [ink]: word timing
+  /// rides the active word and advances on the window's clock between pushes;
+  /// plain LRC gives every character an equal slice of [karaoke]. Shared by
+  /// both draw paths.
+  float KaraokeSweepX(const LyricWindowState& state,
+                      const std::vector<float>& edges,
+                      const Gdiplus::RectF& ink, int chars, double karaoke);
 
   /// Draws one slot's text as vertical-rl columns — CJK upright, horizontal
   /// scripts rotated a quarter turn — filling downwards from [top] with
@@ -240,6 +297,11 @@ class DesktopLyricWindow {
   std::vector<std::pair<std::string, Gdiplus::RectF>> control_hit_areas_;
   Gdiplus::RectF control_pill_rect_{0.0f, 0.0f, 0.0f, 0.0f};
   Gdiplus::RectF control_title_rect_{0.0f, 0.0f, 0.0f, 0.0f};
+
+  // The bubble skin bitmap cache (window thread only: Paint loads and draws
+  // it; a path swap invalidates on the next paint).
+  std::wstring bubble_skin_loaded_;
+  std::unique_ptr<Gdiplus::Bitmap> bubble_skin_;
 };
 
 }  // namespace media_core_audio

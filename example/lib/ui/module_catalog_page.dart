@@ -3,7 +3,7 @@ import 'package:example/demos/registry.dart';
 import 'package:example/demos/runnable_demo.dart';
 import 'package:example/language.dart';
 import 'package:example/ui/module_demo_page.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Home page: the runnable demos, then the module tour grouped by category.
 ///

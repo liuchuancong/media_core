@@ -8,6 +8,13 @@ import 'package:media_core_audio/src/desktop_lyric/desktop_lyric_state.dart';
 ///
 /// The overlay is a separate window, so its buttons do not reach the app's
 /// widget tree — they come back over the transport as these actions.
+///
+/// The first six are transport-level and handled by `DesktopLyricController`
+/// itself (they map straight onto the player). The rest arrive from the
+/// overlay's context menu and concern the *host's* settings — font size,
+/// bubble skin, lyric offset, secondary-track toggles — so the controller
+/// forwards them to the host's `onHostAction` callback, which persists them
+/// and calls back with a new style/display state.
 enum DesktopLyricAction {
   /// Previous track.
   previous,
@@ -26,6 +33,54 @@ enum DesktopLyricAction {
 
   /// Unlock the overlay.
   unlock,
+
+  /// Step the lyric font size down one notch (host clamps and persists).
+  fontSmaller,
+
+  /// Step the lyric font size up one notch (host clamps and persists).
+  fontLarger,
+
+  /// Turn the bubble background off.
+  bubbleOff,
+
+  /// Apply the "mystery space" bubble skin (dark space with a planet).
+  bubbleSkinSpace,
+
+  /// Apply the "blue ocean" bubble skin.
+  bubbleSkinOcean,
+
+  /// Apply the "winter snowfall" bubble skin.
+  bubbleSkinSnow,
+
+  /// Apply the "romance" bubble skin.
+  bubbleSkinRomance,
+
+  /// Apply the "morning forest" bubble skin.
+  bubbleSkinForest,
+
+  /// Shift the lyric timeline half a second earlier.
+  seekLyricBack,
+
+  /// Shift the lyric timeline half a second later.
+  seekLyricForward,
+
+  /// Reset the lyric timeline offset to zero.
+  resetLyricOffset,
+
+  /// Toggle whether translations are shown.
+  toggleTranslation,
+
+  /// Toggle whether romanizations are shown.
+  toggleRomanization,
+
+  /// Toggle whether the displayed text is traditionalized.
+  toggleTraditional,
+
+  /// Toggle single-line mode (hide the upcoming line).
+  toggleSingleLine,
+
+  /// Open the host's desktop-lyric settings page.
+  openSettings,
 }
 
 /// Moves [DesktopLyricState] to whatever draws the overlay.

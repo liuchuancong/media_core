@@ -110,7 +110,7 @@ abstract final class MediaCoreNotify {
     final client = _client;
 
     if (client == null) {
-      return Future<bool>.value(false);
+      return Future<bool>.syncValue(false);
     }
 
     return _ask<bool>(client.requestPermission, fallback: false);
@@ -121,7 +121,7 @@ abstract final class MediaCoreNotify {
     final client = _client;
 
     if (client == null) {
-      return Future<bool>.value(false);
+      return Future<bool>.syncValue(false);
     }
 
     return _ask<bool>(client.notificationsEnabled, fallback: false);
@@ -138,7 +138,7 @@ abstract final class MediaCoreNotify {
     final client = _client;
 
     if (client == null) {
-      return Future<bool>.value(false);
+      return Future<bool>.syncValue(false);
     }
 
     final id = event.id ?? _nextId++;
@@ -183,7 +183,7 @@ abstract final class MediaCoreNotify {
     };
 
     if (!wanted) {
-      return Future<bool>.value(false);
+      return Future<bool>.syncValue(false);
     }
 
     return post(event);

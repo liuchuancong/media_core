@@ -152,6 +152,7 @@ final class LyricDisplayOptions {
     this.showTranslation = true,
     this.showRomanization = true,
     this.swapTranslationAndRomanization = false,
+    this.singleLine = false,
   });
 
   /// Whether translation lines are shown.
@@ -162,6 +163,11 @@ final class LyricDisplayOptions {
 
   /// Whether romanization is placed before translation.
   final bool swapTranslationAndRomanization;
+
+  /// Whether the overlay shows only the current line, hiding the upcoming
+  /// one. Desktop lyric viewers often prefer this: a floating two-line block
+  /// reads as clutter over a busy background.
+  final bool singleLine;
 
   /// The secondary lines for [line].
   List<String> textsFor(LyricLine line) {
@@ -177,11 +183,13 @@ final class LyricDisplayOptions {
     bool? showTranslation,
     bool? showRomanization,
     bool? swapTranslationAndRomanization,
+    bool? singleLine,
   }) {
     return LyricDisplayOptions(
       showTranslation: showTranslation ?? this.showTranslation,
       showRomanization: showRomanization ?? this.showRomanization,
       swapTranslationAndRomanization: swapTranslationAndRomanization ?? this.swapTranslationAndRomanization,
+      singleLine: singleLine ?? this.singleLine,
     );
   }
 }

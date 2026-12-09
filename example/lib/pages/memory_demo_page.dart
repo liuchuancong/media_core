@@ -3,7 +3,7 @@ import 'dart:async';
 import 'package:example/language.dart';
 import 'package:example/ui/demo_log.dart';
 import 'package:example/ui/demo_page_scaffold.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:media_core_memory/media_core_memory.dart';
 
 /// A live view of the memory hub.
