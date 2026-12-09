@@ -12,9 +12,9 @@ environment:
 
 dependencies:
   # Music downloads (HLS/adaptive sources, tag writing, codec choice).
-  # Pinned to the version the app resolves, so a single native ffmpeg build
-  # serves both packages.
-  ffmpeg_kit_extended_flutter: ^0.6.2
+  # Kept on the 1.0.x line the app resolves (pure_live pins the exact version
+  # in its workspace override), so a single native ffmpeg build serves both.
+  ffmpeg_kit_extended_flutter: ^1.0.3
 
   flutter:
     sdk: flutter
@@ -61,7 +61,6 @@ flutter:
       linux:
         pluginClass: MediaCoreAudioPlugin
 
-ffmpeg_kit_extended_config:
-  type: "base" # pre-bundled builds: debug, base, full, audio, video, video_hw
-  gpl: true # enable to include GPL libraries. WARNING: Make sure you understand what GPL license means before enabling. Check https://www.ffmpeg.org/legal.html for more information.
-  small: true # enable to use smaller builds
+# FFmpeg build config moved to the workspace root pubspec: the 1.0.x build
+# hook fails with "Ambiguous FFmpegKit configuration" when more than one
+# workspace member declares its own block.

@@ -23,6 +23,10 @@ dependencies:
   # dependency themselves.
   fvp: ^0.40.0
 
+  # Material widgets (replaces the deprecated package:flutter/material.dart
+  # import, Flutter 3.47+).
+  material_ui: ^1.13.0
+
   media_core:
     path: ../media_core
 

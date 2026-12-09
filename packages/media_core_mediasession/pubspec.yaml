@@ -21,14 +21,14 @@ dependencies:
   # The platform media surfaces and audio focus: Media3 on Android, Now
   # Playing on iOS/macOS, SMTC on Windows, MPRIS on Linux, the Media Session
   # API on the web.
-  flutter_media_session: ^3.2.1
+  flutter_media_session: ^3.3.1
 
 
   # The player whose state is published and whose transport is driven.
   media_core:
     path: ../media_core
 
-  meta: any
+  meta: ^1.19.0
 dev_dependencies:
   flutter_lints: ^6.0.0
   flutter_test:

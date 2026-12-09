@@ -21,10 +21,10 @@ dependencies:
     path: ../media_core
 
   # The engine this adapter drives.
-  mpv_audio_kit: ^0.7.0
+  mpv_audio_kit: ^0.8.1
 
 dev_dependencies:
   flutter_test:
     sdk: flutter
 
-  very_good_analysis: ^11.0.0
+  very_good_analysis: ^11.1.0

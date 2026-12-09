@@ -11,8 +11,10 @@ environment:
   flutter: ">=3.35.0"
 
 dependencies:
-  # FFmpeg runtime (argument-list API, session control, statistics)
-  ffmpeg_kit_extended_flutter: 0.6.2
+  # FFmpeg runtime (argument-list API, session control, statistics).
+  # Same 1.0.x line as media_core_audio so one native build serves both;
+  # pure_live's workspace override pins the exact version.
+  ffmpeg_kit_extended_flutter: ^1.0.3
 
   flutter:
     sdk: flutter
@@ -34,8 +36,6 @@ dev_dependencies:
   flutter_test:
     sdk: flutter
 
-
-ffmpeg_kit_extended_config:
-  type: "base" 
-  gpl: true 
-  small: true 
+# FFmpeg build config moved to the workspace root pubspec: the 1.0.x build
+# hook fails with "Ambiguous FFmpegKit configuration" when more than one
+# workspace member declares its own block.

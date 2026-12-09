@@ -24,7 +24,7 @@ dev_dependencies:
     sdk: flutter
   # Type-safe Flutter <-> Swift protocol for the activity bridge; the
   # generated pair lands in lib/src/platform/ and ios/Classes/.
-  pigeon: ^30.0.0
+  pigeon: ^30.0.4
 
 flutter:
   plugin:

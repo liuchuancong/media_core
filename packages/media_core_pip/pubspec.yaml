@@ -18,7 +18,12 @@ dependencies:
 
   # Android: a draggable overlay above every app; the video replays there in a
   # second Flutter engine (see overlay_pip.dart).
-  flutter_overlay_window: ^1.0.0
+  flutter_overlay_window: ^1.0.2
+
+  # Material widgets (replaces the deprecated package:flutter/material.dart
+  # import, Flutter 3.47+).
+  material_ui: ^1.13.0
+
   media_core:
     path: ../media_core
   media_core_win32:

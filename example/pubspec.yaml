@@ -18,7 +18,7 @@ resolution: workspace
 version: 1.0.0+1
 
 environment:
-  sdk: ^3.13.2
+  sdk: ^3.14.0
 
 # Dependencies specify other packages that your package needs in order to work.
 # To automatically upgrade your package dependencies to the latest versions
@@ -33,6 +33,10 @@ dependencies:
 
   flutter:
     sdk: flutter
+
+  # Material widgets (replaces the deprecated package:flutter/material.dart
+  # import, Flutter 3.47+).
+  material_ui: ^1.13.0
 
   # The framework itself.
   media_core:

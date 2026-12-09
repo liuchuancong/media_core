@@ -25,6 +25,10 @@ dependencies:
       url: https://github.com/liuchuancong/flv_lzc.git
       ref: 162030d642857109048a8e6858d502b8d73c754a
 
+  # Material widgets (replaces the deprecated package:flutter/material.dart
+  # import, Flutter 3.47+).
+  material_ui: ^1.13.0
+
   media_core:
     path: ../media_core
 

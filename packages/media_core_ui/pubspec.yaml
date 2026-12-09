@@ -15,8 +15,15 @@ environment:
   flutter: ">=3.35.0"
 
 dependencies:
+  # Material and Cupertino widgets (replace the deprecated
+  # package:flutter/material.dart and package:flutter/cupertino.dart imports,
+  # Flutter 3.47+).
+  cupertino_ui: ^1.1.8
+
   flutter:
     sdk: flutter
+
+  material_ui: ^1.13.0
 
   # The player the controls drive, its video view, the zoom controller and the
   # screenshot API.

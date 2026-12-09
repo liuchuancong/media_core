@@ -11,6 +11,10 @@ dependencies:
   flutter:
     sdk: flutter
 
+  # Material widgets (replaces the deprecated package:flutter/material.dart
+  # import, Flutter 3.47+).
+  material_ui: ^1.13.0
+
   # The vocabulary the report is expressed in.
   media_core:
     path: ../../media_core
