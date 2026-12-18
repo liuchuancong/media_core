@@ -52,10 +52,7 @@ final class MediaActivitySyncPolicy {
   /// meaningful reason is one that will start it (the coordinator handles
   /// that), so the policy skips the rest rather than issuing phantom
   /// updates the native manager would refuse.
-  MediaActivitySyncDecision decide(
-    MediaActivityUpdateReason reason, {
-    required bool activityActive,
-  }) {
+  MediaActivitySyncDecision decide(MediaActivityUpdateReason reason, {required bool activityActive}) {
     if (!activityActive) {
       return MediaActivitySyncDecision.skip;
     }
@@ -66,13 +63,11 @@ final class MediaActivitySyncPolicy {
       MediaActivityUpdateReason.lyricChanged ||
       MediaActivityUpdateReason.playbackChanged ||
       MediaActivityUpdateReason.seekCompleted ||
-      MediaActivityUpdateReason.recovery =>
-        MediaActivitySyncDecision.immediate,
+      MediaActivityUpdateReason.recovery => MediaActivitySyncDecision.immediate,
 
       // Cosmetic changes ride along with the next push.
       MediaActivityUpdateReason.artworkChanged ||
-      MediaActivityUpdateReason.metadataChanged =>
-        MediaActivitySyncDecision.merged,
+      MediaActivityUpdateReason.metadataChanged => MediaActivitySyncDecision.merged,
     };
   }
 }

@@ -36,10 +36,17 @@ public class MediaActivityPlugin: NSObject, FlutterPlugin {
         let api = MediaActivityBridge(
             activityManager: activityManager,
             nowPlayingManager: nowPlayingManager,
-            remoteCommandManager: remoteCommandManager
+            remoteCommandManager: remoteCommandManager,
+            artworkStore: artworkStore
         )
 
         MediaActivityApiSetup.setUp(binaryMessenger: registrar.messenger(), api: api)
+        // A previous run's lock-screen card (a force-quit leaves it alive)
+        // would stack a second card beside this run's first track — sweep
+        // it before anything renders, and drop the artwork files no live
+        // activity can still reference (none do, this early).
+        activityManager.endOrphanActivities()
+        artworkStore.cleanup(keeping: [])
         remoteCommandManager.install()
     }
 
@@ -80,15 +87,18 @@ final class MediaActivityBridge: MediaActivityApi {
     private let activityManager: MediaActivityManager
     private let nowPlayingManager: MediaNowPlayingManager
     private let remoteCommandManager: MediaRemoteCommandManager
+    private let artworkStore: MediaActivityArtworkStore
 
     init(
         activityManager: MediaActivityManager,
         nowPlayingManager: MediaNowPlayingManager,
-        remoteCommandManager: MediaRemoteCommandManager
+        remoteCommandManager: MediaRemoteCommandManager,
+        artworkStore: MediaActivityArtworkStore
     ) {
         self.activityManager = activityManager
         self.nowPlayingManager = nowPlayingManager
         self.remoteCommandManager = remoteCommandManager
+        self.artworkStore = artworkStore
     }
 
     func getCapabilities() throws -> MediaActivityCapabilitiesReport {
@@ -128,5 +138,9 @@ final class MediaActivityBridge: MediaActivityApi {
 
     func configureRemoteCommands(config: RemoteCommandConfig) throws {
         remoteCommandManager.configure(config)
+    }
+
+    func prepareArtwork(data: FlutterStandardTypedData) throws -> String? {
+        artworkStore.write(data.data)
     }
 }

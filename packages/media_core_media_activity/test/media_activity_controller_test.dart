@@ -5,11 +5,7 @@ import 'src/fake_media_activity_platform.dart';
 
 void main() {
   const metadata = MediaActivityMetadata(sessionId: 's1', title: 'Song');
-  const state = MediaActivityContentState(
-    currentLyric: 'line 1',
-    isPlaying: true,
-    positionMs: 1000,
-  );
+  const state = MediaActivityContentState(currentLyric: 'line 1', isPlaying: true, positionMs: 1000);
 
   group('MediaActivityController.start', () {
     test('refuses without touching the channel on an unsupported device', () async {
@@ -240,15 +236,7 @@ void main() {
       platform.sink!.onSeek('p1', 5000);
       platform.sink!.onActivityDismissed('s9');
 
-      expect(sink.log, [
-        'play:p1',
-        'pause:p1',
-        'toggle:p1',
-        'next:p1',
-        'previous:p1',
-        'seek:p1@5000',
-        'dismissed:s9',
-      ]);
+      expect(sink.log, ['play:p1', 'pause:p1', 'toggle:p1', 'next:p1', 'previous:p1', 'seek:p1@5000', 'dismissed:s9']);
     });
 
     test('survives commands with no host sink attached', () {

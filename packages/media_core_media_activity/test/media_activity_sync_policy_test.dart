@@ -34,10 +34,7 @@ void main() {
     });
 
     test('folds cosmetic changes into the next push', () {
-      const merged = [
-        MediaActivityUpdateReason.artworkChanged,
-        MediaActivityUpdateReason.metadataChanged,
-      ];
+      const merged = [MediaActivityUpdateReason.artworkChanged, MediaActivityUpdateReason.metadataChanged];
 
       for (final reason in merged) {
         expect(
@@ -66,11 +63,7 @@ void main() {
 
     test('refuses every lifecycle call with a stable code', () async {
       const metadata = MediaActivityMetadata(sessionId: 's1', title: 'Song');
-      const state = MediaActivityContentState(
-        currentLyric: 'line',
-        isPlaying: true,
-        positionMs: 0,
-      );
+      const state = MediaActivityContentState(currentLyric: 'line', isPlaying: true, positionMs: 0);
 
       final start = await platform.startActivity(metadata: metadata, initialState: state);
       expect(start.ok, isFalse);

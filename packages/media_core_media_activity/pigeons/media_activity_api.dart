@@ -170,6 +170,12 @@ abstract class MediaActivityApi {
 
   /// Configures which remote commands are currently enabled.
   void configureRemoteCommands(RemoteCommandConfig config);
+
+  /// Writes encoded cover bytes (PNG or JPEG) into the App Group artwork
+  /// container under a content-hash name and returns the key
+  /// (`artwork_<hex>`, spec §12). Null when the container is unavailable —
+  /// a host without the App Group entitlement shows the default artwork.
+  String? prepareArtwork(Uint8List data);
 }
 
 /// Callbacks from iOS back into the host's playback layer.

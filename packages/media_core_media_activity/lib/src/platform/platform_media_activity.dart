@@ -1,4 +1,5 @@
 import 'dart:io' show Platform;
+import 'dart:typed_data' show Uint8List;
 
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:media_core_media_activity/src/interfaces/media_activity_platform.dart';
@@ -17,22 +18,19 @@ final class NoopMediaActivityPlatform implements MediaActivityPlatform {
   const NoopMediaActivityPlatform();
 
   @override
-  Future<MediaActivityCapabilitiesReport> capabilities() async =>
-      MediaActivityCapabilitiesReport.unsupported;
+  Future<MediaActivityCapabilitiesReport> capabilities() async => MediaActivityCapabilitiesReport.unsupported;
 
   @override
   Future<MediaActivityCallResult> startActivity({
     required MediaActivityMetadata metadata,
     required MediaActivityContentState initialState,
-  }) async =>
-      const MediaActivityCallResult.failed('activity_not_supported');
+  }) async => const MediaActivityCallResult.failed('activity_not_supported');
 
   @override
   Future<MediaActivityCallResult> updateActivity({
     required String sessionId,
     required MediaActivityContentState state,
-  }) async =>
-      const MediaActivityCallResult.failed('activity_not_supported');
+  }) async => const MediaActivityCallResult.failed('activity_not_supported');
 
   @override
   Future<MediaActivityCallResult> endActivity({required String sessionId}) async =>
@@ -58,6 +56,9 @@ final class NoopMediaActivityPlatform implements MediaActivityPlatform {
     required bool previousTrackEnabled,
     required bool seekEnabled,
   }) async {}
+
+  @override
+  Future<String?> prepareArtwork(Uint8List bytes) async => null;
 
   @override
   void setCommandSink(MediaActivityCommandSink? sink) {}

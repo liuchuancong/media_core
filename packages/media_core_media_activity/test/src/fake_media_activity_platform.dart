@@ -1,3 +1,5 @@
+import 'dart:typed_data' show Uint8List;
+
 import 'package:media_core_media_activity/media_core_media_activity.dart';
 
 /// A recording [MediaActivityPlatform] for controller/coordinator tests.
@@ -34,13 +36,17 @@ class FakeMediaActivityPlatform implements MediaActivityPlatform {
 
   /// Call-order trace: `capabilities`, `start:<sessionId>`, `update:<sessionId>`,
   /// `end:<sessionId>`, `endAll`, `nowPlaying`, `clearNowPlaying`,
-  /// `configureCommands`.
+  /// `configureCommands`, `prepareArtwork`.
   final List<String> log = [];
 
   final List<MediaActivityMetadata> startedMetadata = [];
   final List<MediaActivityContentState> startedStates = [];
   final List<MediaActivityContentState> updatedStates = [];
   final List<NowPlayingUpdate> nowPlayingUpdates = [];
+
+  /// Cover bytes handed to [prepareArtwork], in arrival order.
+  final List<Uint8List> preparedArtwork = [];
+
   MediaActivityCommandSink? sink;
 
   @override
@@ -111,6 +117,14 @@ class FakeMediaActivityPlatform implements MediaActivityPlatform {
     required bool seekEnabled,
   }) async {
     log.add('configureCommands');
+  }
+
+  @override
+  Future<String?> prepareArtwork(Uint8List bytes) async {
+    log.add('prepareArtwork');
+    preparedArtwork.add(bytes);
+
+    return 'artwork_test';
   }
 
   @override

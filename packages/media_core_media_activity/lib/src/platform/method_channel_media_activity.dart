@@ -16,8 +16,7 @@ import 'package:media_core_media_activity/src/platform/media_activity_api.g.dart
 /// implements the generated [generated.MediaActivityCommandApi] so iOS can
 /// deliver remote commands and dismissal events, which it forwards to the
 /// registered [MediaActivityCommandSink].
-final class MethodChannelMediaActivity
-    implements MediaActivityPlatform, generated.MediaActivityCommandApi {
+final class MethodChannelMediaActivity implements MediaActivityPlatform, generated.MediaActivityCommandApi {
   /// Creates the bridge over the default binary messenger.
   MethodChannelMediaActivity() {
     generated.MediaActivityCommandApi.setUp(this, binaryMessenger: _messenger);
@@ -47,10 +46,7 @@ final class MethodChannelMediaActivity
     required MediaActivityMetadata metadata,
     required MediaActivityContentState initialState,
   }) async {
-    final result = await _api.startActivity(
-      _toGeneratedMetadata(metadata),
-      _toGeneratedState(initialState),
-    );
+    final result = await _api.startActivity(_toGeneratedMetadata(metadata), _toGeneratedState(initialState));
 
     return _toResult(result);
   }
@@ -84,17 +80,17 @@ final class MethodChannelMediaActivity
 
   @override
   Future<void> updateNowPlaying(NowPlayingUpdate update) => _api.updateNowPlaying(
-        generated.NowPlayingMetadata(
-          title: update.title,
-          artist: update.artist,
-          album: update.album,
-          artworkKey: update.artworkKey,
-          durationMs: update.durationMs,
-          positionMs: update.positionMs,
-          playbackRate: update.playbackRate,
-          isLive: update.isLive,
-        ),
-      );
+    generated.NowPlayingMetadata(
+      title: update.title,
+      artist: update.artist,
+      album: update.album,
+      artworkKey: update.artworkKey,
+      durationMs: update.durationMs,
+      positionMs: update.positionMs,
+      playbackRate: update.playbackRate,
+      isLive: update.isLive,
+    ),
+  );
 
   @override
   Future<void> clearNowPlaying() => _api.clearNowPlaying();
@@ -105,15 +101,17 @@ final class MethodChannelMediaActivity
     required bool nextTrackEnabled,
     required bool previousTrackEnabled,
     required bool seekEnabled,
-  }) =>
-      _api.configureRemoteCommands(
-        generated.RemoteCommandConfig(
-          playPauseEnabled: playPauseEnabled,
-          nextTrackEnabled: nextTrackEnabled,
-          previousTrackEnabled: previousTrackEnabled,
-          seekEnabled: seekEnabled,
-        ),
-      );
+  }) => _api.configureRemoteCommands(
+    generated.RemoteCommandConfig(
+      playPauseEnabled: playPauseEnabled,
+      nextTrackEnabled: nextTrackEnabled,
+      previousTrackEnabled: previousTrackEnabled,
+      seekEnabled: seekEnabled,
+    ),
+  );
+
+  @override
+  Future<String?> prepareArtwork(Uint8List bytes) => _api.prepareArtwork(bytes);
 
   @override
   void setCommandSink(MediaActivityCommandSink? sink) {

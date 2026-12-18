@@ -70,14 +70,7 @@ final class MediaActivityContentState {
       other.lyricRevision == lyricRevision;
 
   @override
-  int get hashCode => Object.hash(
-        currentLyric,
-        nextLyric,
-        isPlaying,
-        positionMs,
-        playbackRate,
-        lyricRevision,
-      );
+  int get hashCode => Object.hash(currentLyric, nextLyric, isPlaying, positionMs, playbackRate, lyricRevision);
 
   @override
   String toString() =>

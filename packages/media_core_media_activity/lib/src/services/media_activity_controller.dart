@@ -1,3 +1,5 @@
+import 'dart:typed_data' show Uint8List;
+
 import 'package:media_core_media_activity/src/interfaces/media_activity_platform.dart';
 import 'package:media_core_media_activity/src/models/media_activity_capabilities.dart';
 import 'package:media_core_media_activity/src/models/media_activity_metadata.dart';
@@ -17,8 +19,7 @@ import 'package:media_core_media_activity/src/models/media_activity_state.dart';
 /// §20.1.7).
 final class MediaActivityController implements MediaActivityCommandSink {
   /// Creates the controller over [platform].
-  MediaActivityController({required MediaActivityPlatform platform})
-      : _platform = platform {
+  MediaActivityController({required MediaActivityPlatform platform}) : _platform = platform {
     platform.setCommandSink(this);
   }
 
@@ -42,8 +43,7 @@ final class MediaActivityController implements MediaActivityCommandSink {
 
   /// Whether the native bridge reported usable Live Activities. Never asks
   /// the channel twice — the answer cannot change mid-session.
-  Future<bool> get usable async =>
-      (await capabilities()).usable;
+  Future<bool> get usable async => (await capabilities()).usable;
 
   /// Reports the system capability once and caches it (spec §13.2).
   Future<MediaActivityCapabilitiesReport> capabilities() async {
@@ -52,9 +52,7 @@ final class MediaActivityController implements MediaActivityCommandSink {
       return cached;
     }
 
-    final report = _disposed
-        ? MediaActivityCapabilitiesReport.unsupported
-        : await _platform.capabilities();
+    final report = _disposed ? MediaActivityCapabilitiesReport.unsupported : await _platform.capabilities();
     _capabilities = report;
 
     return report;
@@ -65,10 +63,7 @@ final class MediaActivityController implements MediaActivityCommandSink {
   /// Returns false — without throwing — when the device cannot host
   /// activities, a session with the same id is already active, or the
   /// controller is disposed (spec §9.2, §13.3).
-  Future<bool> start({
-    required MediaActivityMetadata metadata,
-    required MediaActivityContentState state,
-  }) async {
+  Future<bool> start({required MediaActivityMetadata metadata, required MediaActivityContentState state}) async {
     if (_disposed) {
       return false;
     }
@@ -92,10 +87,7 @@ final class MediaActivityController implements MediaActivityCommandSink {
     }
 
     final seeded = state.copyWith(lyricRevision: ++_revision);
-    final result = await _platform.startActivity(
-      metadata: metadata,
-      initialState: seeded,
-    );
+    final result = await _platform.startActivity(metadata: metadata, initialState: seeded);
 
     if (!result.ok) {
       // A refused start leaves no activity behind: keep the ledger clean so
@@ -129,10 +121,7 @@ final class MediaActivityController implements MediaActivityCommandSink {
     }
 
     final stamped = state.copyWith(lyricRevision: ++_revision);
-    final result = await _platform.updateActivity(
-      sessionId: metadata.sessionId,
-      state: stamped,
-    );
+    final result = await _platform.updateActivity(sessionId: metadata.sessionId, state: stamped);
 
     if (!result.ok) {
       _logRefusal('update', result);
@@ -224,6 +213,40 @@ final class MediaActivityController implements MediaActivityCommandSink {
     await _platform.updateNowPlaying(update);
   }
 
+  /// Writes cover bytes into the App Group artwork container and returns
+  /// the content-hash key to ride into the next metadata. Null — never a
+  /// throw — when the container is unavailable: the host keeps the default
+  /// artwork (spec §12, §13.3).
+  Future<String?> prepareArtwork(Uint8List bytes) async {
+    if (_disposed) {
+      return null;
+    }
+
+    return await _platform.prepareArtwork(bytes);
+  }
+
+  /// Configures which remote commands the system currently offers (spec
+  /// §11.2). The system enables every command by default, so a host that
+  /// wants fewer — or wants them riding its own feature gate — must say
+  /// so here.
+  Future<void> configureRemoteCommands({
+    required bool playPauseEnabled,
+    required bool nextTrackEnabled,
+    required bool previousTrackEnabled,
+    required bool seekEnabled,
+  }) async {
+    if (_disposed) {
+      return;
+    }
+
+    await _platform.configureRemoteCommands(
+      playPauseEnabled: playPauseEnabled,
+      nextTrackEnabled: nextTrackEnabled,
+      previousTrackEnabled: previousTrackEnabled,
+      seekEnabled: seekEnabled,
+    );
+  }
+
   void _logRefusal(String op, MediaActivityCallResult result) {
     assert(() {
       // A refusal is a degraded feature, never an error on the playback
@@ -237,8 +260,7 @@ final class MediaActivityController implements MediaActivityCommandSink {
   }
 
   @override
-  void onActivityDismissed(String sessionId) =>
-      commandSink?.onActivityDismissed(sessionId);
+  void onActivityDismissed(String sessionId) => commandSink?.onActivityDismissed(sessionId);
 
   @override
   void onPlay(String playerId) => commandSink?.onPlay(playerId);
@@ -247,17 +269,14 @@ final class MediaActivityController implements MediaActivityCommandSink {
   void onPause(String playerId) => commandSink?.onPause(playerId);
 
   @override
-  void onTogglePlayPause(String playerId) =>
-      commandSink?.onTogglePlayPause(playerId);
+  void onTogglePlayPause(String playerId) => commandSink?.onTogglePlayPause(playerId);
 
   @override
   void onNextTrack(String playerId) => commandSink?.onNextTrack(playerId);
 
   @override
-  void onPreviousTrack(String playerId) =>
-      commandSink?.onPreviousTrack(playerId);
+  void onPreviousTrack(String playerId) => commandSink?.onPreviousTrack(playerId);
 
   @override
-  void onSeek(String playerId, int positionMs) =>
-      commandSink?.onSeek(playerId, positionMs);
+  void onSeek(String playerId, int positionMs) => commandSink?.onSeek(playerId, positionMs);
 }

@@ -69,12 +69,36 @@ final class MediaActivityManager {
         return false
     }
 
+    /// Ends the activities a previous run left behind (spec §9.5's
+    /// recovery). A force-quit keeps the lock-screen card alive, and the
+    /// relaunch's first create would otherwise stack a second card beside
+    /// it — the ghost's session id is not this run's, so it is ended, not
+    /// adopted. Called once at plugin registration; [startActivity] sweeps
+    /// again defensively, in case the create races a late registration.
+    func endOrphanActivities() {
+        guard #available(iOS 16.1, *) else {
+            return
+        }
+
+        guard current == nil else {
+            return
+        }
+
+        endAllActivities()
+    }
+
     func startActivity(
         metadata: MediaActivityMetadata,
         initialState: MediaActivityContentState
     ) -> MediaActivityCallResult {
         guard #available(iOS 16.1, *) else {
             return MediaActivityCallResult(ok: false, errorCode: "activity_not_supported")
+        }
+
+        if current == nil {
+            // A previous run's ghost would turn the create into a second
+            // card; sweep it before asking for a new one.
+            endOrphanActivities()
         }
 
         guard current == nil else {
@@ -122,7 +146,13 @@ final class MediaActivityManager {
         }
 
         let contentState = toContentState(state)
-        Task { await pair.activity.update(contentState) }
+        // ActivityKit wants the main actor: the dispatch is explicit, so the
+        // mutation does not depend on whichever executor this call happens
+        // to run on. The call still answers before the async mutation lands
+        // — the Dart sync policy (§8.4) owns ordering.
+        Task { @MainActor in
+            await pair.activity.update(contentState)
+        }
 
         return MediaActivityCallResult(ok: true, errorCode: nil)
     }
@@ -138,8 +168,11 @@ final class MediaActivityManager {
 
         current = nil
         // The lock screen may keep the final state briefly; ending is not
-        // immediate removal (spec §9.4).
-        Task { await pair.activity.end(dismissalPolicy: .immediate) }
+        // immediate removal (spec §9.4). Main actor, like every other
+        // ActivityKit mutation.
+        Task { @MainActor in
+            await pair.activity.end(dismissalPolicy: .immediate)
+        }
 
         return MediaActivityCallResult(ok: true, errorCode: nil)
     }
@@ -151,7 +184,9 @@ final class MediaActivityManager {
 
         current = nil
         for activity in Activity<MediaActivityAttributes>.allActivities {
-            Task { await activity.end(dismissalPolicy: .immediate) }
+            Task { @MainActor in
+                await activity.end(dismissalPolicy: .immediate)
+            }
         }
     }
 

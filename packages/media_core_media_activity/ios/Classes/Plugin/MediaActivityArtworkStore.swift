@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import UIKit
 
@@ -41,6 +42,27 @@ struct MediaActivityArtworkStore {
         )
 
         return directory
+    }
+
+    /// Writes encoded cover bytes (PNG or JPEG, the host's choice) under a
+    /// content-hash name and returns the key. Same bytes write to the same
+    /// file — a repeated cover is one write that overwrites itself. Null
+    /// when the container is unavailable: a host without the App Group
+    /// entitlement keeps the default artwork (spec §13.3).
+    func write(_ data: Data) -> String? {
+        guard let directory = directoryURL() else {
+            return nil
+        }
+
+        let digest = SHA256.hash(data: data)
+        let key = "artwork_" + digest.map { String(format: "%02x", $0) }.joined()
+        do {
+            try data.write(to: directory.appendingPathComponent(key), options: .atomic)
+        } catch {
+            return nil
+        }
+
+        return key
     }
 
     /// Reads one artwork file. Returns nil on any miss — the caller keeps

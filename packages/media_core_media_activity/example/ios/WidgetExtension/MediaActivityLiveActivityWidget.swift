@@ -107,12 +107,6 @@ struct LockScreenLyricsView: View {
                 .monospacedDigit()
                 .foregroundStyle(.secondary)
                 Spacer()
-                // Rev is the guard against out-of-order pushes (§6.2); shown
-                // tiny so a debugging session can see updates land.
-                Text("rev \(context.state.lyricRevision)")
-                    .font(.system(size: 10))
-                    .monospacedDigit()
-                    .foregroundStyle(.tertiary)
             }
         }
         .padding(14)

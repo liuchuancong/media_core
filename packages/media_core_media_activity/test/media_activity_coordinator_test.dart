@@ -5,18 +5,12 @@ import 'src/fake_media_activity_platform.dart';
 
 void main() {
   const session = MediaActivityMetadata(sessionId: 's1', title: 'Song', artist: 'Artist');
-  const playing = MediaActivityContentState(
-    currentLyric: 'line 1',
-    isPlaying: true,
-    positionMs: 1000,
-  );
+  const playing = MediaActivityContentState(currentLyric: 'line 1', isPlaying: true, positionMs: 1000);
 
   group('MediaActivityCoordinator.onTrackChanged', () {
     test('starts the activity and seeds Now Playing', () async {
       final platform = FakeMediaActivityPlatform();
-      final coordinator = MediaActivityCoordinator(
-        controller: MediaActivityController(platform: platform),
-      );
+      final coordinator = MediaActivityCoordinator(controller: MediaActivityController(platform: platform));
 
       await coordinator.onTrackChanged(session, playing);
 
@@ -32,9 +26,7 @@ void main() {
 
     test('replaces a different session with stop semantics', () async {
       final platform = FakeMediaActivityPlatform();
-      final coordinator = MediaActivityCoordinator(
-        controller: MediaActivityController(platform: platform),
-      );
+      final coordinator = MediaActivityCoordinator(controller: MediaActivityController(platform: platform));
       await coordinator.onTrackChanged(session, playing);
 
       const next = MediaActivityMetadata(sessionId: 's2', title: 'Next');
@@ -51,9 +43,7 @@ void main() {
 
     test('the same live session only refreshes content (recovery)', () async {
       final platform = FakeMediaActivityPlatform();
-      final coordinator = MediaActivityCoordinator(
-        controller: MediaActivityController(platform: platform),
-      );
+      final coordinator = MediaActivityCoordinator(controller: MediaActivityController(platform: platform));
       await coordinator.onTrackChanged(session, playing);
       platform.log.clear();
 
@@ -72,9 +62,7 @@ void main() {
   group('MediaActivityCoordinator.onLyricChanged', () {
     test('pushes the new lines while playing', () async {
       final platform = FakeMediaActivityPlatform();
-      final coordinator = MediaActivityCoordinator(
-        controller: MediaActivityController(platform: platform),
-      );
+      final coordinator = MediaActivityCoordinator(controller: MediaActivityController(platform: platform));
       await coordinator.onTrackChanged(session, playing);
 
       await coordinator.onLyricChanged(currentLyric: 'line 2', nextLyric: 'line 3');
@@ -87,9 +75,7 @@ void main() {
 
     test('keeps the last lyric while paused', () async {
       final platform = FakeMediaActivityPlatform();
-      final coordinator = MediaActivityCoordinator(
-        controller: MediaActivityController(platform: platform),
-      );
+      final coordinator = MediaActivityCoordinator(controller: MediaActivityController(platform: platform));
       await coordinator.onTrackChanged(session, playing.copyWith(isPlaying: false));
       platform.log.clear();
 
@@ -100,9 +86,7 @@ void main() {
 
     test('skips identical lines (replayed events cost nothing)', () async {
       final platform = FakeMediaActivityPlatform();
-      final coordinator = MediaActivityCoordinator(
-        controller: MediaActivityController(platform: platform),
-      );
+      final coordinator = MediaActivityCoordinator(controller: MediaActivityController(platform: platform));
       await coordinator.onTrackChanged(session, playing);
       platform.log.clear();
 
@@ -115,9 +99,7 @@ void main() {
   group('MediaActivityCoordinator.onPlaybackChanged / onSeekCompleted', () {
     test('pushes play-state and rate changes', () async {
       final platform = FakeMediaActivityPlatform();
-      final coordinator = MediaActivityCoordinator(
-        controller: MediaActivityController(platform: platform),
-      );
+      final coordinator = MediaActivityCoordinator(controller: MediaActivityController(platform: platform));
       await coordinator.onTrackChanged(session, playing);
 
       await coordinator.onPlaybackChanged(isPlaying: false, positionMs: 2500);
@@ -130,9 +112,7 @@ void main() {
 
     test('pushes a seek as its own event', () async {
       final platform = FakeMediaActivityPlatform();
-      final coordinator = MediaActivityCoordinator(
-        controller: MediaActivityController(platform: platform),
-      );
+      final coordinator = MediaActivityCoordinator(controller: MediaActivityController(platform: platform));
       await coordinator.onTrackChanged(session, playing);
 
       await coordinator.onSeekCompleted(positionMs: 42_000);
@@ -142,9 +122,7 @@ void main() {
 
     test('ignores a seek onto the current position', () async {
       final platform = FakeMediaActivityPlatform();
-      final coordinator = MediaActivityCoordinator(
-        controller: MediaActivityController(platform: platform),
-      );
+      final coordinator = MediaActivityCoordinator(controller: MediaActivityController(platform: platform));
       await coordinator.onTrackChanged(session, playing);
       platform.log.clear();
 
@@ -155,9 +133,7 @@ void main() {
 
     test('ignores events before any track started', () async {
       final platform = FakeMediaActivityPlatform();
-      final coordinator = MediaActivityCoordinator(
-        controller: MediaActivityController(platform: platform),
-      );
+      final coordinator = MediaActivityCoordinator(controller: MediaActivityController(platform: platform));
 
       await coordinator.onLyricChanged(currentLyric: 'line 1');
       await coordinator.onPlaybackChanged(isPlaying: false, positionMs: 0);
@@ -170,9 +146,7 @@ void main() {
   group('MediaActivityCoordinator merged artwork/metadata', () {
     test('artwork lands in Now Playing now, in the activity after a flush', () async {
       final platform = FakeMediaActivityPlatform();
-      final coordinator = MediaActivityCoordinator(
-        controller: MediaActivityController(platform: platform),
-      );
+      final coordinator = MediaActivityCoordinator(controller: MediaActivityController(platform: platform));
       await coordinator.onTrackChanged(session, playing);
 
       await coordinator.onArtworkChanged('artwork_2');
@@ -189,9 +163,7 @@ void main() {
 
     test('metadata text lands in Now Playing now, in the activity after a flush', () async {
       final platform = FakeMediaActivityPlatform();
-      final coordinator = MediaActivityCoordinator(
-        controller: MediaActivityController(platform: platform),
-      );
+      final coordinator = MediaActivityCoordinator(controller: MediaActivityController(platform: platform));
       await coordinator.onTrackChanged(session, playing);
 
       await coordinator.onMetadataChanged(title: 'Song (Live)', artist: 'Artist feat. X');
@@ -207,9 +179,7 @@ void main() {
 
     test('flushMerged without a pending change is a no-op', () async {
       final platform = FakeMediaActivityPlatform();
-      final coordinator = MediaActivityCoordinator(
-        controller: MediaActivityController(platform: platform),
-      );
+      final coordinator = MediaActivityCoordinator(controller: MediaActivityController(platform: platform));
       await coordinator.onTrackChanged(session, playing);
       platform.log.clear();
 
@@ -220,9 +190,7 @@ void main() {
 
     test('flushMerged with nothing running is a no-op', () async {
       final platform = FakeMediaActivityPlatform();
-      final coordinator = MediaActivityCoordinator(
-        controller: MediaActivityController(platform: platform),
-      );
+      final coordinator = MediaActivityCoordinator(controller: MediaActivityController(platform: platform));
 
       // No track ever started: nothing pending, nothing alive.
       await coordinator.flushMerged();
@@ -232,9 +200,7 @@ void main() {
 
     test('identical artwork or metadata changes change nothing', () async {
       final platform = FakeMediaActivityPlatform();
-      final coordinator = MediaActivityCoordinator(
-        controller: MediaActivityController(platform: platform),
-      );
+      final coordinator = MediaActivityCoordinator(controller: MediaActivityController(platform: platform));
       const withArtwork = MediaActivityMetadata(
         sessionId: 's1',
         title: 'Song',
@@ -256,9 +222,7 @@ void main() {
   group('MediaActivityCoordinator.onSessionEnded', () {
     test('ends the activity and clears Now Playing', () async {
       final platform = FakeMediaActivityPlatform();
-      final coordinator = MediaActivityCoordinator(
-        controller: MediaActivityController(platform: platform),
-      );
+      final coordinator = MediaActivityCoordinator(controller: MediaActivityController(platform: platform));
       await coordinator.onTrackChanged(session, playing);
 
       await coordinator.onSessionEnded();
@@ -269,9 +233,7 @@ void main() {
 
     test('events after the session ended stay quiet', () async {
       final platform = FakeMediaActivityPlatform();
-      final coordinator = MediaActivityCoordinator(
-        controller: MediaActivityController(platform: platform),
-      );
+      final coordinator = MediaActivityCoordinator(controller: MediaActivityController(platform: platform));
       await coordinator.onTrackChanged(session, playing);
       await coordinator.onSessionEnded();
       platform.log.clear();

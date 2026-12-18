@@ -47,10 +47,7 @@ final class MediaActivityCoordinator {
   /// A different session id replaces the current activity (spec §7.2); the
   /// same id only re-seeds content when the activity died underneath us
   /// (recovery, spec §9.5).
-  Future<void> onTrackChanged(
-    MediaActivityMetadata metadata,
-    MediaActivityContentState state,
-  ) async {
+  Future<void> onTrackChanged(MediaActivityMetadata metadata, MediaActivityContentState state) async {
     final previous = _metadata;
     final sameSession = previous?.sessionId == metadata.sessionId;
 
@@ -83,10 +80,7 @@ final class MediaActivityCoordinator {
   /// Skipped while paused — a paused activity keeps its last lyric (spec
   /// §9.4) — and skipped when the lines are identical (an event bus that
   /// replays must not spend ActivityKit budget).
-  Future<void> onLyricChanged({
-    required String currentLyric,
-    String nextLyric = '',
-  }) async {
+  Future<void> onLyricChanged({required String currentLyric, String nextLyric = ''}) async {
     final state = _state;
 
     if (state == null || !state.isPlaying) {
@@ -103,11 +97,7 @@ final class MediaActivityCoordinator {
 
   /// Play/pause/rate changed (never ordinary progress — that has no event
   /// here on purpose, spec §8.1).
-  Future<void> onPlaybackChanged({
-    required bool isPlaying,
-    required int positionMs,
-    double? playbackRate,
-  }) async {
+  Future<void> onPlaybackChanged({required bool isPlaying, required int positionMs, double? playbackRate}) async {
     final state = _state;
 
     if (state == null) {
@@ -160,11 +150,7 @@ final class MediaActivityCoordinator {
   /// activity's static attributes refresh on the next recreate, Now Playing
   /// immediately. A no-op when nothing actually changed — a replayed event
   /// must not spend budget (spec §8.1).
-  Future<void> onMetadataChanged({
-    String? title,
-    String? artist,
-    String? album,
-  }) async {
+  Future<void> onMetadataChanged({String? title, String? artist, String? album}) async {
     final metadata = _metadata;
 
     if (metadata == null) {
@@ -241,14 +227,16 @@ final class MediaActivityCoordinator {
       return;
     }
 
-    await _controller.updateNowPlaying(NowPlayingUpdate(
-      title: metadata.title,
-      artist: metadata.artist,
-      album: metadata.album,
-      artworkKey: metadata.artworkKey,
-      positionMs: state.positionMs,
-      playbackRate: state.playbackRate,
-    ));
+    await _controller.updateNowPlaying(
+      NowPlayingUpdate(
+        title: metadata.title,
+        artist: metadata.artist,
+        album: metadata.album,
+        artworkKey: metadata.artworkKey,
+        positionMs: state.positionMs,
+        playbackRate: state.playbackRate,
+      ),
+    );
   }
 
   MediaActivityMetadata _copyMetadata(

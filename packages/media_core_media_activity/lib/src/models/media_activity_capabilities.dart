@@ -15,8 +15,7 @@ final class MediaActivityCapabilitiesReport {
 
   /// The app's default report: no native bridge (non-iOS platform, or the
   /// plugin is missing). Hosts treat this as "feature off", not an error.
-  static const MediaActivityCapabilitiesReport unsupported =
-      MediaActivityCapabilitiesReport(isSupported: false);
+  static const MediaActivityCapabilitiesReport unsupported = MediaActivityCapabilitiesReport(isSupported: false);
 
   /// The device can host Live Activities at all (iOS 16.1+, plugin loaded).
   final bool isSupported;

@@ -1,3 +1,5 @@
+import 'dart:typed_data' show Uint8List;
+
 import 'package:media_core_media_activity/src/models/media_activity_capabilities.dart';
 import 'package:media_core_media_activity/src/models/media_activity_metadata.dart';
 import 'package:media_core_media_activity/src/models/media_activity_state.dart';
@@ -108,6 +110,12 @@ abstract interface class MediaActivityPlatform {
     required bool previousTrackEnabled,
     required bool seekEnabled,
   });
+
+  /// Writes encoded cover bytes (PNG or JPEG) into the App Group artwork
+  /// container and returns the content-hash key to ride into
+  /// [MediaActivityMetadata.artworkKey]. Null when the container is
+  /// unavailable — the default artwork shows instead.
+  Future<String?> prepareArtwork(Uint8List bytes);
 
   /// Registers `sink` for remote commands and dismissal events from iOS.
   /// Passing null detaches. Implementations must tolerate re-registration.
