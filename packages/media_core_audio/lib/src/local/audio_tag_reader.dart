@@ -187,6 +187,8 @@ final class AudioTagReader {
         return AudioTag(artist: _id3Text(payload));
       case 'TALB' || 'TAL':
         return AudioTag(album: _id3Text(payload));
+      case 'TCON' || 'TCO':
+        return AudioTag(genre: _id3Text(payload));
       case 'TRCK' || 'TRK':
         final value = _id3Text(payload);
 
@@ -331,10 +333,20 @@ final class AudioTagReader {
     // ID3v1.1 borrows the last comment byte for the track number.
     final hasTrack = tail[125] == 0 && tail[126] != 0;
 
+    // The genre is one byte naming the standard table's entry — the ID3v1
+    // spec's own reading, and what the taggers in the wild write. Only a
+    // byte outside the table falls back to text: a few tools wrote the name
+    // itself into the field, and a letter there is their answer.
+    final genreByte = tail[127];
+    final genre =
+        _id3v1GenreName(genreByte) ??
+        (genreByte >= 0x20 && genreByte < 0x7F ? _nullIfEmpty(String.fromCharCode(genreByte)) : null);
+
     return AudioTag(
       title: _nullIfEmpty(field(3, 30)),
       artist: _nullIfEmpty(field(33, 30)),
       album: _nullIfEmpty(field(63, 30)),
+      genre: genre,
       year: int.tryParse(field(93, 4)),
       trackNumber: hasTrack ? tail[126] : null,
     );
@@ -506,6 +518,7 @@ final class AudioTagReader {
       title: fields['TITLE'],
       artist: artist,
       album: fields['ALBUM'],
+      genre: fields['GENRE'],
       trackNumber: int.tryParse(RegExp(r'^\d+').stringMatch(fields['TRACKNUMBER'] ?? '') ?? ''),
       year: int.tryParse(RegExp(r'^\d{4}').stringMatch(date ?? '') ?? ''),
       lyric: fields['LYRICS'] ?? fields['UNSYNCEDLYRICS'],
@@ -702,6 +715,12 @@ final class AudioTagReader {
             tag = tag.orElse(AudioTag(artist: _nullIfEmpty(text)));
           case '©alb':
             tag = tag.orElse(AudioTag(album: _nullIfEmpty(text)));
+          case '©gen':
+            tag = tag.orElse(AudioTag(genre: _nullIfEmpty(text)));
+          case 'gnre':
+            if (bytes != null && bytes.length >= 2) {
+              tag = tag.orElse(AudioTag(genre: _id3v1GenreName(_be16(bytes, 0) - 1)));
+            }
           case '©day':
             tag = tag.orElse(AudioTag(year: int.tryParse(RegExp(r'^\d{4}').stringMatch(text ?? '') ?? '')));
           case '©lyr':
@@ -1150,6 +1169,169 @@ final class AudioTagReader {
         ((data[offset + 2] & 0x7F) << 7) |
         (data[offset + 3] & 0x7F);
   }
+
+  /// The ID3v1 genre byte's standard name; null outside the table.
+  static String? _id3v1GenreName(int index) {
+    if (index < 0 || index >= _id3v1Genres.length) {
+      return null;
+    }
+
+    return _id3v1Genres[index];
+  }
+
+  /// The ID3v1 genre table — the Winamp standard list, byte order.
+  static const List<String> _id3v1Genres = <String>[
+    'Blues',
+    'Classic Rock',
+    'Country',
+    'Dance',
+    'Disco',
+    'Funk',
+    'Grunge',
+    'Hip-Hop',
+    'Jazz',
+    'Metal',
+    'New Age',
+    'Oldies',
+    'Other',
+    'Pop',
+    'R&B',
+    'Rap',
+    'Reggae',
+    'Rock',
+    'Techno',
+    'Industrial',
+    'Alternative',
+    'Ska',
+    'Death Metal',
+    'Pranks',
+    'Soundtrack',
+    'Euro-Techno',
+    'Ambient',
+    'Trip-Hop',
+    'Vocal',
+    'Jazz+Funk',
+    'Fusion',
+    'Trance',
+    'Classical',
+    'Instrumental',
+    'Acid',
+    'House',
+    'Game',
+    'Sound Clip',
+    'Gospel',
+    'Noise',
+    'Alternative Rock',
+    'Bass',
+    'Soul',
+    'Punk',
+    'Space',
+    'Meditative',
+    'Instrumental Pop',
+    'Instrumental Rock',
+    'Ethnic',
+    'Gothic',
+    'Darkwave',
+    'Techno-Industrial',
+    'Electronic',
+    'Pop-Folk',
+    'Eurodance',
+    'Dream',
+    'Southern Rock',
+    'Comedy',
+    'Cult',
+    'Gangsta',
+    'Top 40',
+    'Christian Rap',
+    'Pop/Funk',
+    'Jungle',
+    'Native US',
+    'Cabaret',
+    'New Wave',
+    'Psychadelic',
+    'Rave',
+    'Showtunes',
+    'Trailer',
+    'Lo-Fi',
+    'Tribal',
+    'Acid Punk',
+    'Acid Jazz',
+    'Polka',
+    'Retro',
+    'Musical',
+    'Rock & Roll',
+    'Hard Rock',
+    // The Winamp extension, ids 80 and on — the genre byte in the wild
+    // often names these, and an unmapped byte would read as a lone letter.
+    'Folk',
+    'Afro-beat',
+    'National Folk',
+    'Swing',
+    'Fast Fusion',
+    'Bebob',
+    'Latin',
+    'Revival',
+    'Celtic',
+    'Bluegrass',
+    'Avantgarde',
+    'Gothic Rock',
+    'Progressive Rock',
+    'Psychedelic Rock',
+    'Symphonic Rock',
+    'Slow Rock',
+    'Big Band',
+    'Chorus',
+    'Easy Listening',
+    'Acoustic',
+    'Humour',
+    'Speech',
+    'Chanson',
+    'Opera',
+    'Chamber Music',
+    'Sonata',
+    'Symphony',
+    'Booty Bass',
+    'Primus',
+    'Porn Groove',
+    'Satire',
+    'Slow Jam',
+    'Club',
+    'Tango',
+    'Samba',
+    'Folklore',
+    'Ballad',
+    'Power Ballad',
+    'Rhythmic Soul',
+    'Freestyle',
+    'Duet',
+    'Punk Rock',
+    'Drum Solo',
+    'A Cappella',
+    'Euro-House',
+    'Dance Hall',
+    'Goa',
+    'Drum & Bass',
+    'Club-House',
+    'Hardcore',
+    'Terror',
+    'Indie',
+    'BritPop',
+    'Negerpunk',
+    'Polsk Punk',
+    'Beat',
+    'Christian Gangsta Rap',
+    'Heavy Metal',
+    'Black Metal',
+    'Crossover',
+    'Contemporary Christian',
+    'Christian Rock',
+    'Merengue',
+    'Salsa',
+    'Thrash Metal',
+    'Anime',
+    'Jpop',
+    'Synthpop',
+  ];
 }
 
 /// One MPEG audio frame header, used only to estimate a file's duration.
@@ -1259,6 +1441,7 @@ final class _Mp3FrameHeader {
 
     return versionBits == 2 ? mpeg2Rates[index] : mpeg25Rates[index];
   }
+
 }
 
 /// Random access over a file or a memory buffer.

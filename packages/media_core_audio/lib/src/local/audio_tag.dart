@@ -14,6 +14,7 @@ final class AudioTag {
     this.title,
     this.artist,
     this.album,
+    this.genre,
     this.trackNumber,
     this.year,
     this.duration,
@@ -32,6 +33,10 @@ final class AudioTag {
 
   /// Album name.
   final String? album;
+
+  /// The genre (or style) line, as the file states it; files often carry
+  /// several names in one field and the reader keeps the line whole.
+  final String? genre;
 
   /// Track number within its album.
   final int? trackNumber;
@@ -53,6 +58,7 @@ final class AudioTag {
       title == null &&
       artist == null &&
       album == null &&
+      genre == null &&
       trackNumber == null &&
       year == null &&
       duration == null &&
@@ -67,6 +73,7 @@ final class AudioTag {
       title: title ?? fallback.title,
       artist: artist ?? fallback.artist,
       album: album ?? fallback.album,
+      genre: genre ?? fallback.genre,
       trackNumber: trackNumber ?? fallback.trackNumber,
       year: year ?? fallback.year,
       duration: duration ?? fallback.duration,

@@ -269,6 +269,7 @@ final class LocalMusicSource extends MusicSource {
       metadata: <String, Object?>{
         if (tag.trackNumber != null) 'trackNumber': tag.trackNumber,
         if (tag.year != null) 'year': tag.year,
+        if (tag.genre != null) 'genre': tag.genre,
       },
     );
   }
