@@ -491,6 +491,11 @@ final class FvpPlayerAdapter extends PlayerAdapterBase implements PlayerVideo {
   }
 
   Future<void> _disposeEngine() async {
+    // Advance the attach generation first so any in-flight _attachTexture for
+    // the outgoing player cannot publish or block the next engine's attach.
+    _attachGeneration++;
+    _attachingForPlayer = null;
+
     for (final subscription in _subscriptions) {
       await subscription.cancel();
     }
@@ -798,11 +803,16 @@ final class FvpPlayerAdapter extends PlayerAdapterBase implements PlayerVideo {
     _videoConfig = _videoConfig.copyWith(fit: fit);
   }
 
-  /// Whether an [_attachTexture] run is between its guard checks and its
-  /// publish: open and media-status can both fire it while the geometry await
-  /// is pending, and a second concurrent run would create a second native
-  /// render target and orphan the first texture id.
-  bool _attachingTexture = false;
+  /// Generation counter incremented whenever the engine is disposed or its
+  /// texture is explicitly released, isolating concurrent [_attachTexture]
+  /// calls across engine lifetimes.
+  int _attachGeneration = 0;
+
+  /// The engine currently running [_attachTexture], preventing duplicate
+  /// concurrent native render target creation on the same engine without
+  /// blocking a newly created engine if the previous one is still awaiting
+  /// geometry or texture creation.
+  mdk.Player? _attachingForPlayer;
 
   /// Creates the texture for [player] and publishes its geometry.
   ///
@@ -811,15 +821,16 @@ final class FvpPlayerAdapter extends PlayerAdapterBase implements PlayerVideo {
   Future<void> _attachTexture(mdk.Player player) async {
     if (isDisposed || _player != player || audioOnly) return;
     if (_textureNotifier.value != null) return;
-    if (_attachingTexture) return;
-    _attachingTexture = true;
+    if (_attachingForPlayer == player) return;
+    final generation = ++_attachGeneration;
+    _attachingForPlayer = player;
 
     try {
       // Bounded: a source whose geometry never arrives must not hold the texture
       // path open forever. A later media-status transition retries.
       final size = await player.textureSize.timeout(_geometryTimeout, onTimeout: () => null);
 
-      if (isDisposed || _player != player) return;
+      if (isDisposed || _player != player || _attachGeneration != generation) return;
 
       // A source without a video stream: the engine still plays audio, and there
       // is nothing to paint.
@@ -827,9 +838,9 @@ final class FvpPlayerAdapter extends PlayerAdapterBase implements PlayerVideo {
         // The retry must run after this attach window closes: it ends by
         // calling _attachTexture again, and a retry awaited from inside the
         // try block would have that call (and the media-status driven re-attach
-        // firing mid-retry) dropped by the _attachingTexture guard below — the
+        // firing mid-retry) dropped by the _attachingForPlayer guard below — the
         // re-prepared source would then play audio with no texture forever.
-        // Scheduling it unawaited lets the finally clause clear the flag
+        // Scheduling it unawaited lets the finally clause clear the guard
         // first; the trailing attach stays idempotent either way.
         if (size == null) unawaited(_retryGeometryOnce(player));
         return;
@@ -842,7 +853,12 @@ final class FvpPlayerAdapter extends PlayerAdapterBase implements PlayerVideo {
         fit: _videoConfig.fitMaxSize,
       );
 
-      if (isDisposed || _player != player) return;
+      if (isDisposed || _player != player || _attachGeneration != generation) {
+        if (textureId >= 0) {
+          unawaited(_releaseOrphanedTexture(player));
+        }
+        return;
+      }
 
       if (textureId < 0) {
         reportEngineError(message: 'fvp: video texture could not be created');
@@ -861,7 +877,19 @@ final class FvpPlayerAdapter extends PlayerAdapterBase implements PlayerVideo {
       // async error instead of an open failure.
       MediaCoreLog.warning(LogCategory.renderer, 'attaching the video texture failed', error: error);
     } finally {
-      _attachingTexture = false;
+      if (_attachingForPlayer == player && _attachGeneration == generation) {
+        _attachingForPlayer = null;
+      }
+    }
+  }
+
+  /// Releases a native render target created by an [_attachTexture] call whose
+  /// engine was replaced or disposed while `updateTexture` was in flight.
+  Future<void> _releaseOrphanedTexture(mdk.Player player) async {
+    try {
+      await player.updateTexture(width: -1).timeout(_geometryTimeout);
+    } on Object catch (error) {
+      MediaCoreLog.warning(LogCategory.renderer, 'releasing an orphaned video texture failed', error: error);
     }
   }
 
@@ -901,6 +929,8 @@ final class FvpPlayerAdapter extends PlayerAdapterBase implements PlayerVideo {
   /// Bounded as well: releasing must never block a close or a dispose, and the
   /// engine drops its own texture when the player is disposed anyway.
   Future<void> _releaseTexture() async {
+    _attachGeneration++;
+    _attachingForPlayer = null;
     final player = _player;
     final owned = _textureNotifier.value != null;
 
